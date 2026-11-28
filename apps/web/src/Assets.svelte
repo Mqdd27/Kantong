@@ -210,6 +210,10 @@
       <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
       <span class="main">
         <span class="name">{a.name}</span>
+        {#if a.shared_id}
+          {@const k = s.shared.find((k) => k.id === a.shared_id)}
+          {#if k}<span class="meta">Bersama {k.members.map((m) => m.username).join(', ')}</span>{/if}
+        {/if}
         <span class="meta">
           {#if a.currency !== 'IDR'}{fmtCur(a.balance, a.currency)} · 1 {a.currency === 'XAU' ? 'gram' : a.currency} = {fmtIDR.format(a.rate)}{/if}
           {#if a.invested}{a.currency !== 'IDR' ? ' · ' : ''}modal {fmtCur(a.invested, a.currency === 'XAU' ? 'IDR' : a.currency)}{/if}
@@ -344,6 +348,8 @@
               <button type="button" onclick={() => dialog.close()}>Tutup</button>
             </div>
           {/if}
+        {:else}
+          <p class="muted">Memuat…</p>
         {/if}
       </section>
     {:else}
@@ -607,8 +613,11 @@
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 14%, transparent);
   }
+  /* small to the eye, 36px to the finger */
   .kick {
-    padding: 4px 8px;
+    min-height: 36px;
+    margin: -4px -6px -4px 0;
+    padding: 4px 10px;
     border: 0;
     border-radius: 8px;
     background: none;
