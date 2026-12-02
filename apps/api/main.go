@@ -219,6 +219,7 @@ func (a *app) routes() http.Handler {
 	api.HandleFunc("GET /api/chat/{id}", a.getChatSession)
 	api.HandleFunc("DELETE /api/chat/{id}", a.deleteChatSession)
 	api.HandleFunc("POST /api/insight", a.postInsight)
+	api.HandleFunc("POST /api/receipt", a.postReceipt)
 	api.HandleFunc("GET /api/me", a.getMe)
 	api.HandleFunc("PUT /api/me/telegram", a.setTelegram)
 	api.HandleFunc("PUT /api/me/password", a.changePassword)

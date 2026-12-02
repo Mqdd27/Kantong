@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -212,5 +214,41 @@ func TestInsightHermesFailure(t *testing.T) {
 	var e struct{ Error string }
 	if code := call(t, srv, "POST", "/api/insight", `{"month":"2026-11","months":6}`, &e); code != 502 || !strings.Contains(e.Error, "Hermes gagal menjawab") {
 		t.Fatalf("Hermes failure = %d %+v, want 502", code, e)
+	}
+}
+
+func TestReceiptViaHermes(t *testing.T) {
+	var seen []map[string]any
+	srv := newInsightServer(t, "✓ Keluar Rp25.000 · Jajan · Indomaret · Cash", &seen)
+	post := func(data []byte) (int, map[string]string) {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		fw, _ := mw.CreateFormFile("image", "struk.png")
+		fw.Write(data)
+		mw.Close()
+		req, _ := http.NewRequest("POST", srv.URL+"/api/receipt", &buf)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var out map[string]string
+		json.NewDecoder(res.Body).Decode(&out)
+		return res.StatusCode, out
+	}
+	if code, _ := post([]byte("hello, not an image")); code != 400 {
+		t.Fatalf("text upload = %d, want 400", code)
+	}
+	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+	code, out := post(png)
+	if code != 200 || !strings.HasPrefix(out["reply"], "✓ Keluar") {
+		t.Fatalf("receipt = %d %v", code, out)
+	}
+	parts := seen[0]["messages"].([]any)[1].(map[string]any)["content"].([]any)
+	url := parts[1].(map[string]any)["image_url"].(map[string]any)["url"].(string)
+	if !strings.HasPrefix(url, "data:image/png;base64,") || seen[0]["model"] != "cc/claude-sonnet-5-5" {
+		t.Fatalf("hermes got url %.40q model %v", url, seen[0]["model"])
 	}
 }
