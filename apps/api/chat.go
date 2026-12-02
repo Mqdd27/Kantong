@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -261,16 +262,17 @@ func (a *app) askHermes(r *http.Request, history []chatMsg, text, model string) 
 }
 
 // hermesComplete sends one chat-completions turn to Hermes with the given system prompt.
-func (a *app) hermesComplete(r *http.Request, system string, history []chatMsg, text, model string) (string, error) {
+// user is the last user turn: a string, or OpenAI content parts (text + image_url).
+func (a *app) hermesComplete(r *http.Request, system string, history []chatMsg, user any, model string) (string, error) {
 	type msg struct {
 		Role    string `json:"role"`
-		Content string `json:"content"`
+		Content any    `json:"content"`
 	}
 	msgs := []msg{{"system", system}}
 	for _, m := range history {
 		msgs = append(msgs, msg{m.Role, m.Text})
 	}
-	msgs = append(msgs, msg{"user", text})
+	msgs = append(msgs, msg{"user", user})
 
 	body := map[string]any{"model": "hermes-agent", "messages": msgs}
 	if provider, name, ok := strings.Cut(model, ":"); ok {
@@ -309,4 +311,41 @@ func (a *app) hermesComplete(r *http.Request, system string, history []chatMsg, 
 		return "", fmt.Errorf("empty reply")
 	}
 	return reply, nil
+}
+
+// postReceipt takes a receipt photo shared to the PWA (Android share sheet) and has
+// Hermes record it with its finance-receipt skill. Owner only, like chat: Hermes'
+// API server posts to the owner's account.
+func (a *app) postReceipt(w http.ResponseWriter, r *http.Request) {
+	if !a.chatOwner(w, r) {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+	f, _, err := r.FormFile("image")
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "image is required (max 10 MB)")
+		return
+	}
+	defer f.Close()
+	img, err := io.ReadAll(f)
+	mime := http.DetectContentType(img)
+	if err != nil || !strings.HasPrefix(mime, "image/") {
+		writeErr(w, http.StatusBadRequest, "not an image")
+		return
+	}
+	user := []map[string]any{
+		{"type": "text", "text": "Catat struk di foto ini sebagai transaksi Kantong pakai skill finance-receipt. Balas cukup dengan baris hasil script-nya, plus field yang ditebak kalau ada."},
+		{"type": "image_url", "image_url": map[string]string{"url": "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(img)}},
+	}
+	model := ""
+	if ms := chatModels(a.cfg.chatModels); len(ms) > 0 {
+		model = ms[0] // same default as chat; it must read images
+	}
+	reply, err := a.hermesComplete(r, fmt.Sprintf(chatPrompt, time.Now().In(wib).Format("2006-01-02 15:04 (Monday)")), nil, user, model)
+	if err != nil {
+		slog.Error("receipt", "err", err)
+		writeErr(w, http.StatusBadGateway, "Hermes gagal membaca struk: "+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"reply": reply})
 }

@@ -22,10 +22,19 @@ export default defineConfig(({ mode }) => ({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // Android: "Share" a receipt photo → Kantong records it (public/share-sw.js, App.svelte)
+        share_target: {
+          action: '/share',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'image', accept: ['image/*'] }] },
+        },
       },
       workbox: {
+        importScripts: ['share-sw.js'],
         // App shell only; data always comes from the network.
         globPatterns: ['**/*.{js,css,html,png}'],
+        globIgnores: ['share-sw.js'],
         navigateFallbackDenylist: [/^\/api\//, /^\/healthz/],
         runtimeCaching: [{ urlPattern: ({ url }) => url.pathname.startsWith('/api/'), handler: 'NetworkOnly' }],
       },

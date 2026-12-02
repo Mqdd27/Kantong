@@ -32,8 +32,30 @@
       load()
       connect()
       api('/chat').then((r) => (s.chat = r.enabled)).catch(() => {})
+      if (location.search.includes('receipt')) sharedReceipt()
     })
   })
+
+  // a photo shared from Android lands here via public/share-sw.js
+  let receipt = $state('')
+  async function sharedReceipt() {
+    history.replaceState(null, '', '/' + location.hash)
+    const cache = await caches.open('share')
+    const res = await cache.match('/shared-receipt')
+    if (!res) return
+    await cache.delete('/shared-receipt')
+    const form = new FormData()
+    form.append('image', await res.blob(), 'struk')
+    receipt = 'Membaca struk…'
+    try {
+      const r = await fetch('/api/receipt', { method: 'POST', body: form })
+      const data = await r.json().catch(() => null)
+      receipt = r.ok ? data.reply : `✗ ${data?.error || 'HTTP ' + r.status}`
+    } catch (e) {
+      receipt = `✗ ${e.message}`
+    }
+    setTimeout(() => (receipt = ''), 10000)
+  }
 
   // which tab lights up for routes that live under another one
   const PARENT = { '/calendar': '/tx', '/review': '/tx', '/rules': '/tx', '/analytics': '/', '/chat': '/', '/devices': '/' }
@@ -120,7 +142,8 @@
   {/if}
 {/if}
 
-{#if s.error}<div class="toast" role="alert">{s.error}</div>{/if}
+{#if s.error}<div class="toast" role="alert">{s.error}</div>
+{:else if receipt}<div class="toast note" role="status">{receipt}</div>{/if}
 
 <style>
   main {
@@ -296,6 +319,12 @@
     border-radius: 12px;
     z-index: 10;
     animation: toast-in var(--t-sheet) var(--ease-out);
+  }
+  .toast.note {
+    background: var(--surface);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+    color: var(--text);
+    white-space: pre-line;
   }
   @keyframes toast-in {
     from {
