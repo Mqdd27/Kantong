@@ -146,17 +146,42 @@ func TestChatHermesFailures(t *testing.T) {
 				conn.Close()
 			}
 		},
+		"body cut short": func(w http.ResponseWriter, r *http.Request) {
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"choices\""))
+				conn.Close()
+			}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			srv := newChatServer(t, h)
 			var e struct{ Error string }
-			if code := call(t, srv, "POST", "/api/chat", chatBody("hai"), &e); code != 502 || !strings.Contains(e.Error, "Hermes gagal menjawab") {
-				t.Fatalf("= %d %+v, want 502", code, e)
+			// generic message only: Hermes details stay in the server log
+			if code := call(t, srv, "POST", "/api/chat", chatBody("hai"), &e); code != 502 || e.Error != "Hermes gagal menjawab, coba lagi." {
+				t.Fatalf("= %d %+v, want 502 with generic message", code, e)
 			}
 			if n := sessionCount(t, srv); n != 0 {
 				t.Fatalf("failed turn stored %d sessions", n)
 			}
 		})
+	}
+}
+
+// A body cut off mid-read is reported as a read error, not swallowed (#27).
+func TestHermesBodyReadError(t *testing.T) {
+	hermes := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err == nil {
+			conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{\"choices\""))
+			conn.Close()
+		}
+	}))
+	defer hermes.Close()
+	a := &app{cfg: config{hermesURL: hermes.URL}}
+	_, err := a.hermesComplete(httptest.NewRequest("POST", "/", nil), "sys", nil, "hai", "")
+	if err == nil || !strings.Contains(err.Error(), "read body") {
+		t.Fatalf("err = %v, want read body error", err)
 	}
 }
 
