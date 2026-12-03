@@ -212,7 +212,7 @@ func (a *app) postInsight(w http.ResponseWriter, r *http.Request) {
 	reply, err := a.hermesComplete(r, system, nil, insightSummary(ms), in.Model)
 	if err != nil {
 		slog.Error("insight", "err", err)
-		writeErr(w, http.StatusBadGateway, "Hermes gagal menjawab: "+err.Error())
+		writeErr(w, http.StatusBadGateway, "Hermes gagal menjawab, coba lagi.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"month": in.Month, "months": in.Months, "text": reply})

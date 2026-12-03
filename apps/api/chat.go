@@ -217,7 +217,7 @@ func (a *app) postChat(w http.ResponseWriter, r *http.Request) {
 	reply, err := a.askHermes(r, history, in.Text, in.Model)
 	if err != nil {
 		slog.Error("chat", "err", err)
-		writeErr(w, http.StatusBadGateway, "Hermes gagal menjawab: "+err.Error())
+		writeErr(w, http.StatusBadGateway, "Hermes gagal menjawab, coba lagi.")
 		return
 	}
 
@@ -292,7 +292,10 @@ func (a *app) hermesComplete(r *http.Request, system string, history []chatMsg, 
 		return "", err
 	}
 	defer res.Body.Close()
-	resBody, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	resBody, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err != nil {
+		return "", fmt.Errorf("HTTP %d, read body: %w", res.StatusCode, err)
+	}
 	if res.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("HTTP %d: %.200s", res.StatusCode, resBody)
 	}
@@ -344,7 +347,7 @@ func (a *app) postReceipt(w http.ResponseWriter, r *http.Request) {
 	reply, err := a.hermesComplete(r, fmt.Sprintf(chatPrompt, time.Now().In(wib).Format("2006-01-02 15:04 (Monday)")), nil, user, model)
 	if err != nil {
 		slog.Error("receipt", "err", err)
-		writeErr(w, http.StatusBadGateway, "Hermes gagal membaca struk: "+err.Error())
+		writeErr(w, http.StatusBadGateway, "Hermes gagal membaca struk, coba lagi.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"reply": reply})
