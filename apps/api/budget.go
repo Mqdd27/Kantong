@@ -9,7 +9,6 @@ import (
 	"math"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -202,24 +201,22 @@ func scanRec(s scanner) (Recurring, error) {
 }
 
 // nextDate steps one period, keeping the anchor day (31 -> last day of shorter months).
-func nextDate(date, freq string, day int) string {
-	t, _ := time.Parse(time.DateOnly, date)
+func nextDate(t time.Time, freq string, day int) time.Time {
 	y, m := t.Year(), t.Month()
 	switch freq {
 	case "weekly":
-		return t.AddDate(0, 0, 7).Format(time.DateOnly)
+		return t.AddDate(0, 0, 7)
 	case "yearly":
 		y++
 	default:
 		m++
 	}
 	last := time.Date(y, m+1, 0, 0, 0, 0, 0, time.UTC).Day()
-	return time.Date(y, m, min(day, last), 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+	return time.Date(y, m, min(day, last), 0, 0, 0, 0, time.UTC)
 }
 
-// on reports whether date is one of x's selected weekdays/months (always true without a mask).
-func (x Recurring) on(date string) bool {
-	t, _ := time.Parse(time.DateOnly, date)
+// on reports whether t is one of x's selected weekdays/months (always true without a mask).
+func (x Recurring) on(t time.Time) bool {
 	switch {
 	case x.Mask == 0:
 		return true
@@ -231,20 +228,19 @@ func (x Recurring) on(date string) bool {
 }
 
 // next is the occurrence after date: one period on, then onward to a selected weekday/month.
-func (x Recurring) next(date string) string {
+func (x Recurring) next(date string) (string, error) {
+	t, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return "", fmt.Errorf("recurring %d: bad date %q", x.ID, date)
+	}
 	if x.Mask != 0 && x.Freq == "weekly" { // day by day
-		t, _ := time.Parse(time.DateOnly, date)
-		for {
-			if t = t.AddDate(0, 0, 1); x.on(t.Format(time.DateOnly)) {
-				return t.Format(time.DateOnly)
-			}
+		for t = t.AddDate(0, 0, 1); !x.on(t); t = t.AddDate(0, 0, 1) {
 		}
+		return t.Format(time.DateOnly), nil
 	}
-	d := nextDate(date, x.Freq, x.day)
-	for !x.on(d) {
-		d = nextDate(d, x.Freq, x.day)
+	for t = nextDate(t, x.Freq, x.day); !x.on(t); t = nextDate(t, x.Freq, x.day) {
 	}
-	return d
+	return t.Format(time.DateOnly), nil
 }
 
 // tx builds the transaction for one occurrence; Amount 0 + foreign currency converts at that date's rate.
@@ -293,7 +289,10 @@ func (a *app) upcoming(ctx context.Context, uid int64, from, to string) ([]Upcom
 				amt = int64(math.Round(*x.OrigAmount * rate))
 			}
 		}
-		for d := x.NextDate; d < end; d = x.next(d) {
+		for d := x.NextDate; d < end; d, err = x.next(d) {
+			if err != nil {
+				return nil, err
+			}
 			if d >= start {
 				out = append(out, Upcoming{x.ID, d, x.Merchant, x.Category, x.Type, amt, x.Auto})
 			}
@@ -319,7 +318,8 @@ func (a *app) checkRec(w http.ResponseWriter, r *http.Request, x *Recurring) boo
 		writeErr(w, http.StatusBadRequest, "freq must be weekly, monthly or yearly; mask selects weekdays (weekly, 7 bits) or months (monthly, 12 bits)")
 		return false
 	}
-	if _, err := time.Parse(time.DateOnly, x.NextDate); err != nil {
+	start, err := time.Parse(time.DateOnly, x.NextDate)
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "next_date must be YYYY-MM-DD")
 		return false
 	}
@@ -332,9 +332,9 @@ func (a *app) checkRec(w http.ResponseWriter, r *http.Request, x *Recurring) boo
 	if x.Currency == "IDR" {
 		x.Amount = t.Amount
 	}
-	x.day, _ = strconv.Atoi(x.NextDate[8:])
-	if !x.on(x.NextDate) { // e.g. a Saturday start for a Mon–Fri item moves to Monday
-		x.NextDate = x.next(x.NextDate)
+	x.day = start.Day()
+	if !x.on(start) { // e.g. a Saturday start for a Mon–Fri item moves to Monday
+		x.NextDate, _ = x.next(x.NextDate) // parsed above, can't fail
 	}
 	return true
 }
@@ -415,7 +415,12 @@ func (a *app) advanceRecurring(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := a.db.Exec(`UPDATE recurring SET next_date = ? WHERE id = ? AND user_id = ?`, x.next(x.NextDate), x.ID, x.uid); err != nil {
+	next, err := x.next(x.NextDate)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if _, err := a.db.Exec(`UPDATE recurring SET next_date = ? WHERE id = ? AND user_id = ?`, next, x.ID, x.uid); err != nil {
 		a.fail(w, err)
 		return
 	}
@@ -448,7 +453,10 @@ func (a *app) postDue(ctx context.Context) {
 				slog.Error("recurring post", "id", x.ID, "err", err) // retried next hour
 				break
 			}
-			x.NextDate = x.next(x.NextDate)
+			if x.NextDate, err = x.next(x.NextDate); err != nil {
+				slog.Error("recurring advance", "err", err)
+				break
+			}
 			if _, err := a.db.ExecContext(ctx, `UPDATE recurring SET next_date = ? WHERE id = ?`, x.NextDate, x.ID); err != nil {
 				slog.Error("recurring advance", "id", x.ID, "err", err)
 				break

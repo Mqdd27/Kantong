@@ -221,7 +221,7 @@ func TestRecurringMask(t *testing.T) {
 		{Recurring{Freq: "monthly", Mask: 1<<0 | 1<<6, day: 31}, "2026-01-31", "2026-07-31"}, // Jan/Jul
 		{Recurring{Freq: "monthly", Mask: 1<<0 | 1<<6, day: 31}, "2026-07-31", "2027-01-31"},
 	} {
-		if got := c.x.next(c.in); got != c.want {
+		if got, err := c.x.next(c.in); err != nil || got != c.want {
 			t.Errorf("%+v next(%s) = %s, want %s", c.x, c.in, got, c.want)
 		}
 	}
@@ -246,10 +246,30 @@ func TestNextDate(t *testing.T) {
 		{"2026-02-28", "monthly", 31, "2026-03-31"},
 		{"2026-11-08", "weekly", 8, "2026-11-15"},
 		{"2028-02-29", "yearly", 29, "2029-02-28"},
+		{"2026-03-31", "monthly", 31, "2026-04-30"}, // 30-day month
+		{"2026-04-30", "monthly", 31, "2026-05-31"}, // back to the anchor
+		{"2028-01-31", "monthly", 31, "2028-02-29"}, // leap February
 	} {
-		if got := nextDate(c.in, c.freq, c.day); got != c.want {
-			t.Errorf("nextDate(%s,%s,%d) = %s, want %s", c.in, c.freq, c.day, got, c.want)
+		if got, err := (Recurring{Freq: c.freq, day: c.day}).next(c.in); err != nil || got != c.want {
+			t.Errorf("next(%s,%s,%d) = %s %v, want %s", c.in, c.freq, c.day, got, err, c.want)
 		}
+	}
+	for _, bad := range []string{"", "2026-02-30", "garbage"} {
+		if got, err := (Recurring{Freq: "monthly", day: 1}).next(bad); err == nil {
+			t.Errorf("next(%q) = %s, want error", bad, got)
+		}
+	}
+}
+
+func TestFXBadURL(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.cfg.fxURL, a.cfg.goldURL = "http://bad\x7f", "http://bad\x7f"
+	if _, err := a.idrRate(context.Background(), "USD", "2020-01-01"); err == nil || !strings.Contains(err.Error(), "fx request") {
+		t.Errorf("fx: %v", err)
+	}
+	a.db.Exec(`INSERT INTO fx_rates (date, currency, idr) VALUES (?, 'USD', 16000)`, today()) // gold needs USD first
+	if _, err := a.idrRate(context.Background(), "XAU", ""); err == nil || !strings.Contains(err.Error(), "gold request") {
+		t.Errorf("gold: %v", err)
 	}
 }
 

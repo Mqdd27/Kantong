@@ -45,7 +45,10 @@ func (a *app) idrRate(ctx context.Context, cur, date string) (float64, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", a.cfg.fxURL+"/v1/"+path+"?base=IDR", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", a.cfg.fxURL+"/v1/"+path+"?base=IDR", nil)
+	if err != nil {
+		return 0, fmt.Errorf("fx request: %w", err)
+	}
 	req.Header.Set("User-Agent", "kantong")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -84,7 +87,10 @@ func (a *app) goldRate(ctx context.Context) (float64, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", a.cfg.goldURL+"/price/XAU", nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", a.cfg.goldURL+"/price/XAU", nil)
+	if err != nil {
+		return 0, fmt.Errorf("gold request: %w", err)
+	}
 	req.Header.Set("User-Agent", "kantong")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
