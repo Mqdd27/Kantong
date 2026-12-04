@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -1200,5 +1201,80 @@ func TestSPAIndexRedirect(t *testing.T) {
 	spa().ServeHTTP(w, r)
 	if w.Code != http.StatusMovedPermanently {
 		t.Fatalf("/index.html = %d, want 301", w.Code)
+	}
+}
+
+func TestCurrencyExchange(t *testing.T) {
+	srv := newTestServer(t)
+	call(t, srv, "POST", "/api/assets", `{"name":"BCA","kind":"bank","balance":1000000}`, nil)
+	call(t, srv, "POST", "/api/assets", `{"name":"BCA JPY","kind":"bank","currency":"JPY","balance":1661.17}`, nil)
+	call(t, srv, "POST", "/api/assets", `{"name":"BCA USD","kind":"bank","currency":"USD","balance":50.96}`, nil)
+	time.Sleep(2 * time.Second) // anchor (second precision) < transactions
+	at := time.Now().Add(-time.Second).In(wib).Format(time.RFC3339)
+	post := func(b string) (int, Tx) {
+		var tx Tx
+		c := call(t, srv, "POST", "/api/transactions", `{"occurred_at":"`+at+`","source":"manual","type":"transfer","category":"Transfer",`+b+`}`, &tx)
+		return c, tx
+	}
+	// IDR 16.000 -> JPY 138,62 (rate 115,42)
+	c, ex := post(`"account":"BCA","to_account":"BCA JPY","amount":16000,"to_currency":"jpy","to_amount":138.62`)
+	if c != 201 || ex.ToCurrency == nil || *ex.ToCurrency != "JPY" || *ex.ToAmount != 138.62 {
+		t.Fatalf("exchange %d %+v", c, ex)
+	}
+	post(`"account":"BCA","to_account":"BCA USD","amount":800000,"to_currency":"USD","to_amount":50`)
+	for _, bad := range []string{
+		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_currency":"JPY"`,                // no to_amount
+		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_amount":5`,                      // no to_currency
+		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_currency":"IDR","to_amount":5`,  // same currency
+		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_currency":"JPYY","to_amount":5`, // bad code
+	} {
+		if c, _ := post(bad); c != 400 {
+			t.Errorf("accepted %s: %d", bad, c)
+		}
+	}
+	bal := func() map[string]float64 {
+		var p struct{ Assets []Asset }
+		call(t, srv, "GET", "/api/assets", "", &p)
+		m := map[string]float64{}
+		for _, x := range p.Assets {
+			m[x.Name] = math.Round(x.Balance*100) / 100
+		}
+		return m
+	}
+	if b := bal(); b["BCA"] != 184000 || b["BCA JPY"] != 1799.79 || b["BCA USD"] != 100.96 {
+		t.Fatalf("balances %v", b)
+	}
+	// clearing the exchange makes it a plain IDR transfer again: the JPY asset no longer gets it
+	call(t, srv, "PATCH", "/api/transactions/"+strconv.FormatInt(ex.ID, 10), `{"to_currency":""}`, &ex)
+	if b := bal(); ex.ToCurrency != nil || ex.ToAmount != nil || b["BCA JPY"] != 1661.17 || b["BCA"] != 184000 {
+		t.Fatalf("cleared %+v %v", ex, b)
+	}
+}
+
+// 024_exchange.sql adds nullable columns only: rows written before it read back unchanged.
+func TestExchangeMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "m.db")
+	db, err := openDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`ALTER TABLE transactions DROP COLUMN to_currency`, `ALTER TABLE transactions DROP COLUMN to_amount`,
+		`DELETE FROM schema_migrations WHERE version = '024_exchange.sql'`,
+		`INSERT INTO transactions (user_id, occurred_at, amount, type, category, account, to_account, source)
+			VALUES (1, '2026-01-01T09:00:00+07:00', 16000, 'transfer', 'Transfer', 'BCA', 'BCA JPY', 'manual')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(q, err)
+		}
+	}
+	db.Close()
+	if db, err = openDB(path); err != nil { // reapplies 024
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := scanTx(db.QueryRow(`SELECT ` + txCols + ` FROM transactions`))
+	if err != nil || tx.Amount != 16000 || tx.ToAccount != "BCA JPY" || tx.ToCurrency != nil || tx.ToAmount != nil {
+		t.Fatalf("%+v %v", tx, err)
 	}
 }

@@ -31,6 +31,7 @@
   <span class="amount num {tx.type}">
     {sign}{fmtIDR.format(tx.amount)}
     {#if tx.currency && tx.currency !== 'IDR'}<small>{fmtCur(tx.orig_amount, tx.currency)}</small>{/if}
+    {#if tx.to_currency}<small>→ {fmtCur(tx.to_amount, tx.to_currency)}</small>{/if}
   </span>
 </button>
 

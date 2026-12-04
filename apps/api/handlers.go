@@ -32,12 +32,14 @@ type Tx struct {
 	NeedsReview bool     `json:"needs_review"`
 	Currency    string   `json:"currency"`    // default IDR
 	OrigAmount  *float64 `json:"orig_amount"` // amount in Currency when not IDR; Amount is then its IDR value
+	ToCurrency  *string  `json:"to_currency"` // currency exchange (transfers only): to_account receives ToAmount in ToCurrency
+	ToAmount    *float64 `json:"to_amount"`
 	SplitOf     *int64   `json:"split_of"`    // id of the original row when this is part of a split
 	CreatedBy   *int64   `json:"created_by"`  // account that entered it; null once that account is gone
 	uid         int64    // account the row belongs to: its author, or a kantong bersama's holder after the author left
 }
 
-const txCols = `id, occurred_at, amount, type, category, merchant, account, to_account, note, source, source_ref, confidence, needs_review, currency, orig_amount, split_of, user_id, created_by`
+const txCols = `id, occurred_at, amount, type, category, merchant, account, to_account, note, source, source_ref, confidence, needs_review, currency, orig_amount, split_of, user_id, created_by, to_currency, to_amount`
 
 // txScope limits transactions to the ones the caller may see and change: their own plus those of
 // any kantong bersama they belong to (kantong_tx). Arg: @uid.
@@ -48,7 +50,7 @@ type scanner interface{ Scan(...any) error }
 func scanTx(s scanner) (Tx, error) {
 	var t Tx
 	err := s.Scan(&t.ID, &t.OccurredAt, &t.Amount, &t.Type, &t.Category, &t.Merchant, &t.Account, &t.ToAccount,
-		&t.Note, &t.Source, &t.SourceRef, &t.Confidence, &t.NeedsReview, &t.Currency, &t.OrigAmount, &t.SplitOf, &t.uid, &t.CreatedBy)
+		&t.Note, &t.Source, &t.SourceRef, &t.Confidence, &t.NeedsReview, &t.Currency, &t.OrigAmount, &t.SplitOf, &t.uid, &t.CreatedBy, &t.ToCurrency, &t.ToAmount)
 	return t, err
 }
 
@@ -182,6 +184,25 @@ func (a *app) checkTx(ctx context.Context, uid int64, t *Tx) map[string]any {
 		}
 	}
 
+	if t.Type != "transfer" || t.ToAccount == "" || (t.ToCurrency != nil && *t.ToCurrency == "") {
+		t.ToCurrency, t.ToAmount = nil, nil
+	} else if t.ToCurrency != nil || t.ToAmount != nil {
+		var c string
+		ok := t.ToCurrency != nil
+		if ok {
+			c, ok = normCurrency(*t.ToCurrency)
+		}
+		switch {
+		case !ok:
+			return badTx("to_currency must be a 3-letter ISO code, e.g. JPY")
+		case c == t.Currency:
+			return badTx("to_currency must differ from currency; leave both empty for a same-currency transfer")
+		case t.ToAmount == nil || *t.ToAmount <= 0:
+			return badTx("to_amount (amount received in to_currency) is required for a currency exchange")
+		}
+		t.ToCurrency = &c
+	}
+
 	var msg string
 	switch {
 	case t.Amount <= 0:
@@ -253,10 +274,10 @@ func (a *app) createTx(w http.ResponseWriter, r *http.Request) {
 // insertTx stores a validated t entered by uid, sets its ID and notifies clients.
 func (a *app) insertTx(uid int64, t *Tx) error {
 	res, err := a.db.Exec(`INSERT INTO transactions
-		(user_id, created_by, occurred_at, amount, type, category, merchant, account, to_account, note, source, source_ref, confidence, needs_review, currency, orig_amount)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(user_id, created_by, occurred_at, amount, type, category, merchant, account, to_account, note, source, source_ref, confidence, needs_review, currency, orig_amount, to_currency, to_amount)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		uid, uid, t.OccurredAt, t.Amount, t.Type, t.Category, t.Merchant, t.Account, t.ToAccount, t.Note, t.Source, t.SourceRef, t.Confidence, t.NeedsReview,
-		t.Currency, t.OrigAmount)
+		t.Currency, t.OrigAmount, t.ToCurrency, t.ToAmount)
 	if err != nil {
 		return err
 	}
@@ -318,6 +339,8 @@ func (a *app) patchTx(w http.ResponseWriter, r *http.Request) {
 		NeedsReview *bool    `json:"needs_review"`
 		Currency    *string  `json:"currency"`
 		OrigAmount  *float64 `json:"orig_amount"`
+		ToCurrency  *string  `json:"to_currency"` // "" clears the exchange
+		ToAmount    *float64 `json:"to_amount"`
 	}
 	if !decode(w, r, &p) {
 		return
@@ -348,6 +371,12 @@ func (a *app) patchTx(w http.ResponseWriter, r *http.Request) {
 	if p.OrigAmount != nil {
 		t.OrigAmount = p.OrigAmount
 	}
+	if p.ToCurrency != nil {
+		t.ToCurrency = p.ToCurrency
+	}
+	if p.ToAmount != nil {
+		t.ToAmount = p.ToAmount
+	}
 	if p.Amount != nil {
 		t.Amount = *p.Amount
 	} else if c, _ := normCurrency(t.Currency); c != "IDR" && (p.Currency != nil || p.OrigAmount != nil || p.OccurredAt != nil) {
@@ -367,9 +396,9 @@ func (a *app) patchTx(w http.ResponseWriter, r *http.Request) {
 		t.NeedsReview = *p.NeedsReview
 	}
 	_, err = a.db.Exec(`UPDATE transactions SET occurred_at = ?, amount = ?, type = ?, category = ?, merchant = ?,
-		account = ?, to_account = ?, note = ?, needs_review = ?, currency = ?, orig_amount = ?,
+		account = ?, to_account = ?, note = ?, needs_review = ?, currency = ?, orig_amount = ?, to_currency = ?, to_amount = ?,
 		updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ? AND user_id = ?`,
-		t.OccurredAt, t.Amount, t.Type, t.Category, t.Merchant, t.Account, t.ToAccount, t.Note, t.NeedsReview, t.Currency, t.OrigAmount, id, uid)
+		t.OccurredAt, t.Amount, t.Type, t.Category, t.Merchant, t.Account, t.ToAccount, t.Note, t.NeedsReview, t.Currency, t.OrigAmount, t.ToCurrency, t.ToAmount, id, uid)
 	if err != nil {
 		a.fail(w, err)
 		return

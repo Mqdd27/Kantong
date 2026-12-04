@@ -481,11 +481,16 @@ func (a *app) dueStatus(ctx context.Context, x *Asset, now time.Time) error {
 // member's transactions count once (assetTxScope); this is the one place a balance is computed.
 func (a *app) liveBalance(ctx context.Context, x Asset) (float64, error) {
 	var d float64
+	// A currency exchange credits to_account with to_amount in to_currency instead.
 	err := a.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(
-		(CASE WHEN type = 'in' THEN 1 WHEN lower(trim(account)) = @name THEN -1 ELSE 0 END
-		 + CASE WHEN type = 'transfer' AND lower(to_account) = @name THEN 1 ELSE 0 END)
-		* CASE WHEN currency = 'IDR' THEN amount ELSE orig_amount END), 0)
-		FROM transactions WHERE `+assetTxScope+` AND currency = @currency AND needs_review = 0
+		CASE WHEN currency = @currency
+			THEN (CASE WHEN type = 'in' THEN 1 WHEN lower(trim(account)) = @name THEN -1 ELSE 0 END)
+				* CASE WHEN currency = 'IDR' THEN amount ELSE orig_amount END
+			ELSE 0 END
+		+ CASE WHEN type = 'transfer' AND lower(to_account) = @name AND COALESCE(to_currency, currency) = @currency
+			THEN COALESCE(to_amount, CASE WHEN currency = 'IDR' THEN amount ELSE orig_amount END)
+			ELSE 0 END), 0)
+		FROM transactions WHERE `+assetTxScope+` AND needs_review = 0
 		AND julianday(occurred_at) > julianday(@anchor)`, assetTxArgs(x, sql.Named("currency", x.Currency), sql.Named("anchor", x.UpdatedAt))...).Scan(&d)
 	return x.Balance + d, err
 }

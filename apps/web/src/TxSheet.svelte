@@ -16,6 +16,10 @@
   let currency = $state(tx?.currency ?? 'IDR')
   let orig = $state(tx?.orig_amount ?? '')
   const foreign = $derived(currency !== 'IDR')
+  // currency exchange: the destination asset holds another currency, so ask what it received
+  const toCur = $derived(type === 'transfer' && s.portfolio.assets.find((a) => a.name.toLowerCase() === toAccount.trim().toLowerCase())?.currency)
+  const exchange = $derived(!!toCur && toCur !== currency)
+  let toAmt = $state(tx?.to_amount ?? '')
   let when = $state(tx ? jakartaLocal(new Date(tx.occurred_at)) : jakartaLocal())
 
   const cats = $derived(s.categories.filter((c) => c.type === type))
@@ -60,8 +64,11 @@
   function save(e) {
     e.preventDefault()
     if (foreign ? !(orig > 0) : !amount) return
+    if (exchange && !(toAmt > 0)) return
     const fields = { occurred_at: when + ':00+07:00', type, category, merchant, note, currency, account, to_account: type === 'transfer' ? toAccount : '' }
     if (foreign) fields.orig_amount = Number(orig)
+    if (exchange) Object.assign(fields, { to_currency: toCur, to_amount: Number(toAmt) })
+    else if (tx?.to_currency) fields.to_currency = '' // no longer an exchange
     if (amount) fields.amount = amount // foreign + empty IDR: server converts at that day's rate
     if (corrected && always) addRule(merchant, type, category)
     if (tx) updateTx(tx.id, { ...fields, needs_review: false })
@@ -196,6 +203,11 @@
         </label>
       {/if}
     </div>
+    {#if exchange}
+      <label>Diterima ({toCur}){!foreign && amount && toAmt > 0 ? ` · kurs ${(amount / toAmt).toLocaleString('id-ID', { maximumFractionDigits: 2 })}` : ''}
+        <input type="number" inputmode="decimal" step="any" min="0" bind:value={toAmt} required />
+      </label>
+    {/if}
     <datalist id="accounts">
       {#each s.portfolio.assets as a}<option value={a.name}></option>{/each}
     </datalist>
