@@ -57,7 +57,7 @@ const reply = 'Ini versi demo, jadi Hermes tidak benar-benar dihubungi. Di Kanto
 const chatSession = { id: 1, title: 'Makan bulan ini boros tidak?', updated_at: `${now}-10 20:15:00` }
 const chatMessages = [
   { id: 1, role: 'user', text: 'Makan bulan ini boros tidak?', created_at: chatSession.updated_at },
-  { id: 2, role: 'assistant', text: 'Masih aman. Makan bulan ini sekitar 40% dari budget Rp2.000.000, dan jatah per harinya masih cukup sampai akhir bulan. Yang paling sering: GoFood dan warteg.', model: 'demo', created_at: chatSession.updated_at },
+  { id: 2, role: 'assistant', text: 'Masih aman. Makan bulan ini sekitar 40% dari budget Rp2.000.000, dan jatah per harinya masih cukup sampai akhir bulan. Yang paling sering: GoFood dan warteg.', model: '9router:cc/claude-sonnet-5-5', created_at: chatSession.updated_at },
 ]
 
 export async function api(path, { method = 'GET', body } = {}) {
@@ -87,13 +87,13 @@ export async function api(path, { method = 'GET', body } = {}) {
     if (c in PRICES) return { currency: c, idr: PRICES[c] }
     throw new Error(`demo: tidak ada harga ${c}`)
   }
-  if (route === '/chat' && method === 'GET') return { enabled: true, sessions: [chatSession], models: [] }
+  if (route === '/chat' && method === 'GET') return { enabled: true, sessions: [chatSession], models: ['9router:cc/claude-sonnet-5-5', '9router:cc/claude-opus-5-5', '9router:cc/claude-haiku-5-5'] }
   if (route === '/chat/1' && method === 'GET') return { messages: chatMessages }
   if (route === '/chat' && method === 'POST') {
     const at = new Date().toISOString().replace('T', ' ').slice(0, 19)
     return { session: { id: 2, title: body.text.slice(0, 40), updated_at: at }, messages: [
       { id: Date.now(), role: 'user', text: body.text, created_at: at },
-      { id: Date.now() + 1, role: 'assistant', text: reply, model: 'demo', created_at: at },
+      { id: Date.now() + 1, role: 'assistant', text: reply, model: body.model, created_at: at },
     ] }
   }
   if (route === '/categories' && method === 'POST') {

@@ -82,7 +82,12 @@
   function pick() {
     try { localStorage.chatModel = model } catch {}
   }
-  const short = (m) => m.slice(m.indexOf(':') + 1)
+  // "9router:cc/claude-haiku-4-5-20251001" -> "Haiku 4.5"; anything else keeps its own name
+  const short = (m) => {
+    const name = m.slice(m.indexOf(':') + 1).replace(/^.*\//, '').replace(/^claude-/, '').replace(/-\d{8}$/, '')
+    const [word, ...ver] = name.split('-')
+    return ver.length && ver.every((v) => /^\d+$/.test(v)) ? word[0].toUpperCase() + word.slice(1) + ' ' + ver.join('.') : name
+  }
 
   // replies use light markdown: keep the text, turn **bold** into <b>
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
@@ -100,13 +105,13 @@
     {#each sessions as c (c.id)}<option value={c.id}>{c.title}</option>{/each}
   </select>
 {/if}
-<p class="muted intro">Dijawab oleh Hermes. Tiap chat punya konteks sendiri.</p>
+<p class="muted intro">Dijawab oleh Hermes{#if model}{' '}pakai <b>{short(model)}</b>{/if}. Tiap chat punya konteks sendiri.</p>
 
 <section class="log" aria-live="polite">
   {#each messages as m (m.id)}
     <div class="msg {m.role}">
       <p>{@html rich(m.text)}</p>
-      {#if m.created_at}<time>{fmtTime.format(new Date(m.created_at))}{#if m.model} · {short(m.model)}{/if}</time>{/if}
+      {#if m.created_at}<time>{fmtTime.format(new Date(m.created_at))}{#if m.model}{' · '}{short(m.model)}{/if}</time>{/if}
     </div>
   {:else}
     <div class="hello card">
@@ -121,7 +126,7 @@
     <div class="msg assistant typing">
       <p>
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="shimmer" role="status">Hermes sedang melihat datamu…</span>
+        <span class="shimmer" role="status">Hermes{#if model}{' '}({short(model)}){/if} sedang melihat datamu…</span>
         <span class="secs" aria-hidden="true" class:shown={elapsed >= 3}>{elapsed} detik</span>
       </p>
     </div>
@@ -132,7 +137,7 @@
 
 <form class="ask" onsubmit={send}>
   {#if models.length > 1}
-    <select bind:value={model} onchange={pick} aria-label="Model">
+    <select bind:value={model} onchange={pick} disabled={busy} aria-label="Model">
       {#each models as m}<option value={m}>{short(m)}</option>{/each}
     </select>
   {/if}

@@ -307,3 +307,30 @@ func TestChatKeepAlive(t *testing.T) {
 		}
 	}
 }
+
+// A new chat is titled by Hermes' "Judul:" line, which is kept out of the stored reply.
+func TestChatAutoTitle(t *testing.T) {
+	var prompts []string
+	reply := "**Judul:** Saldo Seabank aman\n\nBisa, asal belanja di bawah Rp 2 jt."
+	srv := newChatServer(t, func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Messages []struct{ Content any } }
+		json.NewDecoder(r.Body).Decode(&body)
+		prompts = append(prompts, body.Messages[0].Content.(string))
+		b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": reply}}}})
+		w.Write(b)
+	})
+	var got struct {
+		Session  chatSession
+		Messages []chatMsg
+	}
+	call(t, srv, "POST", "/api/chat", chatBody("possible gk seabank gw gk turun dibawah 10 jt"), &got)
+	if got.Session.Title != "Saldo Seabank aman" || got.Messages[1].Text != "Bisa, asal belanja di bawah Rp 2 jt." || !strings.Contains(prompts[0], "Judul:") {
+		t.Fatalf("first turn: %+v", got)
+	}
+	// later turns keep the title and are not asked for one; a reply that is only a title stays as is
+	reply = "Judul: x"
+	call(t, srv, "POST", "/api/chat", `{"text":"lanjut","session_id":`+strconv.FormatInt(got.Session.ID, 10)+`}`, &got)
+	if got.Session.Title != "Saldo Seabank aman" || got.Messages[1].Text != "Judul: x" || strings.Contains(prompts[1], "Judul:") {
+		t.Fatalf("second turn: %+v", got)
+	}
+}

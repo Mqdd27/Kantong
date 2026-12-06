@@ -271,7 +271,11 @@ func (a *app) postChat(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	var sess chatSession
 	if in.Session == 0 {
-		title := []rune(strings.Join(strings.Fields(in.Text), " "))
+		src := in.Text // Hermes' own title when it gave one, else the question itself
+		if t, rest, ok := splitTitle(reply); ok {
+			src, reply = t, rest
+		}
+		title := []rune(strings.Join(strings.Fields(src), " "))
 		if len(title) > 60 {
 			title = append(title[:57], '…')
 		}
@@ -298,9 +302,29 @@ func (a *app) postChat(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"session": sess, "messages": out})
 }
 
+// chatTitleRule asks for a session title on the first turn, inside the same reply (no extra Hermes call).
+const chatTitleRule = "\n\nIni pesan pertama di sesi baru. Baris pertama balasanmu wajib berupa \"Judul: <2-6 kata yang meringkas topiknya>\", lalu baris kosong, lalu jawabanmu."
+
 func (a *app) askHermes(r *http.Request, history []chatMsg, text, model string) (string, error) {
 	system := fmt.Sprintf(chatPrompt, time.Now().In(wib).Format("2006-01-02 15:04 (Monday)"))
+	if len(history) == 0 {
+		system += chatTitleRule
+	}
 	return a.hermesComplete(r, system, history, text, model)
+}
+
+// splitTitle takes a leading "Judul: ..." line off reply; ok is false when there is none
+// or nothing would be left to show.
+func splitTitle(reply string) (title, rest string, ok bool) {
+	first, rest, _ := strings.Cut(strings.TrimSpace(reply), "\n")
+	first = strings.Trim(strings.TrimSpace(first), "*#_ ")
+	t, found := strings.CutPrefix(first, "Judul:")
+	t = strings.Trim(strings.TrimSpace(strings.TrimLeft(t, "*_ ")), "\"'*_ ")
+	rest = strings.TrimSpace(rest)
+	if !found || t == "" || rest == "" {
+		return "", reply, false
+	}
+	return t, rest, true
 }
 
 // hermesComplete sends one chat-completions turn to Hermes with the given system prompt.
