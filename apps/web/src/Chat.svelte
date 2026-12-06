@@ -36,6 +36,30 @@
     })
     .catch((e) => (error = e.message))
 
+  // history: a side column on desktop, a drawer from the left on phones
+  let drawer
+  let find = $state('')
+  const DAY = 864e5
+  const shown = $derived(sessions.filter((c) => c.title.toLowerCase().includes(find.trim().toLowerCase())))
+  const groups = $derived.by(() => {
+    const today = new Date().setHours(0, 0, 0, 0)
+    const label = (at) => {
+      const d = (today - new Date(at)) / DAY
+      return d <= 0 ? 'Hari ini' : d <= 1 ? 'Kemarin' : d <= 7 ? '7 hari terakhir' : d <= 30 ? '30 hari terakhir' : 'Lebih lama'
+    }
+    const out = []
+    for (const c of shown) {
+      const l = label(c.updated_at)
+      if (out.at(-1)?.label !== l) out.push({ label: l, items: [] })
+      out.at(-1).items.push(c)
+    }
+    return out
+  })
+  function choose(id) {
+    drawer?.close()
+    if (id !== current || !id) open(id)
+  }
+
   async function open(id) {
     current = id
     error = ''
@@ -79,9 +103,21 @@
     sessions = sessions.filter((c) => c.id !== current)
     open(0)
   }
-  function pick() {
+  // model switcher: a pill in the composer opening a popover (light dismiss + Esc come with popover)
+  let menu, pill
+  function pick(m) {
+    model = m
+    menu.hidePopover()
     try { localStorage.chatModel = model } catch {}
   }
+  function place(e) {
+    if (e.newState !== 'open') return
+    // right edge on the pill's, kept 8px inside the screen on both sides
+    const r = pill.getBoundingClientRect()
+    menu.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - menu.offsetWidth)}px`
+    menu.style.bottom = `${innerHeight - r.top + 8}px`
+  }
+  const raw = (m) => m.slice(m.indexOf(':') + 1).replace(/^.*\//, '')
   // "9router:cc/claude-haiku-4-5-20251001" -> "Haiku 4.5"; anything else keeps its own name
   const short = (m) => {
     const name = m.slice(m.indexOf(':') + 1).replace(/^.*\//, '').replace(/^claude-/, '').replace(/-\d{8}$/, '')
@@ -95,16 +131,42 @@
   const keydown = (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && send(e)
 </script>
 
-<PageHead title="Asisten">
-  <button class="icon" aria-label="Chat baru" disabled={busy} onclick={() => open(0)}><Icon name="plus" /></button>
+{#snippet history()}
+  <button class="new" disabled={busy} onclick={() => choose(0)}><Icon name="compose" /> Chat baru</button>
+  {#if sessions.length > 5}
+    <label class="find">
+      <Icon name="search" size={16} />
+      <input type="search" bind:value={find} placeholder="Cari chat" aria-label="Cari chat" />
+    </label>
+  {/if}
+  <nav aria-label="Riwayat chat">
+    {#each groups as g (g.label)}
+      <h2>{g.label}</h2>
+      {#each g.items as c (c.id)}
+        <button class="item" class:on={c.id === current} aria-current={c.id === current ? 'page' : undefined} disabled={busy} onclick={() => choose(c.id)}>{c.title}</button>
+      {/each}
+    {:else}
+      <p class="muted none">{find ? 'Tidak ada chat yang cocok.' : 'Belum ada chat.'}</p>
+    {/each}
+  </nav>
+{/snippet}
+
+<div class="chat">
+<aside class="side">{@render history()}</aside>
+<dialog class="drawer" bind:this={drawer} onclick={(e) => e.target === drawer && drawer.close()}>
+  <div class="drawer-head">
+    <strong>Riwayat chat</strong>
+    <button class="icon" aria-label="Tutup" onclick={() => drawer.close()}><Icon name="left" /></button>
+  </div>
+  {@render history()}
+</dialog>
+
+<div class="talk">
+<PageHead title={sessions.find((c) => c.id === current)?.title ?? 'Asisten'}>
+  <button class="icon only-phone" aria-label="Riwayat chat" onclick={() => drawer.showModal()}><Icon name="panel" /></button>
+  <button class="icon" aria-label="Chat baru" disabled={busy} onclick={() => choose(0)}><Icon name="compose" /></button>
 </PageHead>
 
-{#if sessions.length}
-  <select class="sessions" value={current} disabled={busy} onchange={(e) => open(+e.currentTarget.value)} aria-label="Pilih chat">
-    <option value={0}>Chat baru</option>
-    {#each sessions as c (c.id)}<option value={c.id}>{c.title}</option>{/each}
-  </select>
-{/if}
 <p class="muted intro">Dijawab oleh Hermes{#if model}{' '}pakai <b>{short(model)}</b>{/if}.</p>
 
 <section class="log" aria-live="polite">
@@ -136,15 +198,27 @@
 </section>
 
 <form class="ask" onsubmit={send}>
-  {#if models.length > 1}
-    <select bind:value={model} onchange={pick} disabled={busy} aria-label="Model">
-      {#each models as m}<option value={m}>{short(m)}</option>{/each}
-    </select>
-  {/if}
   <textarea bind:value={text} onkeydown={keydown} rows="1" placeholder="Tulis pertanyaan…" aria-label="Pertanyaan" maxlength="4000"></textarea>
+  {#if models.length > 1}
+    <button type="button" class="pill" bind:this={pill} popovertarget="models" disabled={busy} aria-label="Model: {short(model)}">
+      <Icon name="layers" size={16} />{short(model)}
+    </button>
+    <div class="menu" id="models" popover bind:this={menu} ontoggle={place} role="menu" aria-label="Pilih model">
+      {#each models as m (m)}
+        <button type="button" role="menuitemradio" aria-checked={m === model} class:on={m === model} onclick={() => pick(m)}>
+          <Icon name="layers" size={16} />
+          <b>{short(m)}</b>
+          <span>{raw(m)}</span>
+          {#if m === model}<Icon name="check" size={18} />{/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
   <button class="primary" disabled={busy || !text.trim()} aria-label="Kirim"><Icon name="send" /></button>
 </form>
 {#if current}<button class="clear" disabled={busy} onclick={remove}>Hapus chat ini</button>{/if}
+</div>
+</div>
 
 <style>
   .muted {
@@ -154,16 +228,163 @@
   .intro {
     margin: -4px 0 12px;
   }
-  .sessions {
-    width: 100%;
-    margin-bottom: 8px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
+  /* ---- history: drawer on phones, a column beside the chat on desktop ---- */
+  .side {
+    display: none;
+  }
+  .talk {
+    min-width: 0;
+  }
+  .talk :global(h1) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (min-width: 900px) {
+    .chat {
+      display: grid;
+      grid-template-columns: 240px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+    .side {
+      position: sticky;
+      top: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: calc(100dvh - 56px);
+      overflow-y: auto;
+    }
+    .talk :global(.act .only-phone) {
+      display: none;
+    }
+    /* the column sits on the page background, so fills step up to surface */
+    .side .find,
+    .side .item.on {
+      background: var(--surface);
+    }
+  }
+  .drawer {
+    border: 0;
+    padding: 12px 10px calc(12px + env(safe-area-inset-bottom));
+    margin: 0 auto 0 0;
+    width: min(320px, 86vw);
+    height: 100dvh;
+    max-height: none;
+    flex-direction: column;
+    gap: 2px;
     background: var(--surface);
     color: var(--text);
-    font: inherit;
+    overflow-y: auto;
+  }
+  .drawer[open] {
+    display: flex;
+    transition: translate var(--t-sheet) var(--ease-out);
+  }
+  .drawer::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+  @starting-style {
+    .drawer[open] {
+      translate: -100% 0;
+    }
+  }
+  .drawer-head .icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 8px 10px;
     font-size: 15px;
+  }
+  .new,
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+  }
+  .new {
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .item {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+  .item.on {
+    background: var(--bg);
+    color: var(--text);
+    font-weight: 600;
+  }
+  @media (hover: hover) and (min-width: 900px) {
+    .side .new:hover:not(:disabled),
+    .side .item:hover:not(:disabled, .on) {
+      background: var(--surface);
+    }
+  }
+  @media (hover: hover) {
+    .new:hover:not(:disabled),
+    .item:hover:not(:disabled, .on) {
+      background: var(--bg);
+      color: var(--text);
+    }
+  }
+  .find {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 6px;
+    padding: 0 10px;
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--muted);
+  }
+  .find input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+  }
+  .find:focus-within {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  nav h2 {
+    margin: 14px 10px 4px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .none {
+    padding: 8px 10px;
   }
   .clear {
     border: 0;
@@ -311,8 +532,8 @@
     position: sticky;
     bottom: calc(env(safe-area-inset-bottom) + 84px);
     display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: end;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
     gap: 8px;
     padding: 8px;
     border-radius: 20px;
@@ -324,15 +545,95 @@
       bottom: 16px;
     }
   }
-  .ask select {
+  .ask textarea {
     grid-column: 1 / -1;
-    justify-self: start;
-    border: 0;
+  }
+  .ask .pill {
+    grid-column: 2;
+    justify-self: end;
+    display: flex;
+    gap: 6px;
+    width: auto;
+    padding: 0 14px 0 12px;
+    border: 1px solid var(--line);
     border-radius: 999px;
-    background: var(--bg);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+  }
+  .ask .pill :global(svg) {
     color: var(--muted);
-    padding: 4px 10px;
-    font-size: 12px;
+  }
+  .ask .primary {
+    grid-column: 3;
+  }
+  /* popover in the top layer, placed above the pill by place() */
+  .menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    width: min(340px, calc(100vw - 16px));
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 16px 40px rgb(0 0 0 / 0.28);
+  }
+  .menu:popover-open {
+    transition:
+      opacity 160ms var(--ease-out),
+      translate 160ms var(--ease-out);
+  }
+  @starting-style {
+    .menu:popover-open {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
+  .ask .menu button {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 12px;
+    height: auto;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+  }
+  .ask .menu button > :global(svg) {
+    align-self: center;
+    color: var(--muted);
+  }
+  .menu button > :global(svg:last-child) {
+    color: var(--accent);
+  }
+  .menu b {
+    font-weight: 600;
+  }
+  .menu span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .menu .on {
+    background: var(--bg);
+  }
+  @media (hover: hover) {
+    .menu button:hover:not(.on) {
+      background: var(--bg);
+    }
   }
   textarea {
     min-height: 40px;

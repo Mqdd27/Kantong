@@ -60,6 +60,11 @@ const chatMessages = [
   { id: 2, role: 'assistant', text: 'Masih aman. Makan bulan ini sekitar 40% dari budget Rp2.000.000, dan jatah per harinya masih cukup sampai akhir bulan. Yang paling sering: GoFood dan warteg.', model: '9router:cc/claude-sonnet-5-5', created_at: chatSession.updated_at },
 ]
 
+// more history for the chat sidebar, dated back from today
+const olderChats = () => ['Sisa budget transport', 'Langganan yang bisa dihemat', 'Rencana dana darurat', 'Total aset kripto', 'Belanja online bulan lalu', 'Tagihan listrik naik?'].map((title, i) => ({
+  id: 20 + i, title, updated_at: new Date(Date.now() - [0.1, 1, 3, 6, 12, 40][i] * 864e5).toISOString(),
+}))
+
 export async function api(path, { method = 'GET', body } = {}) {
   await new Promise((r) => setTimeout(r, 120)) // feel like a network
   const [route, query = ''] = path.split('?')
@@ -87,8 +92,12 @@ export async function api(path, { method = 'GET', body } = {}) {
     if (c in PRICES) return { currency: c, idr: PRICES[c] }
     throw new Error(`demo: tidak ada harga ${c}`)
   }
-  if (route === '/chat' && method === 'GET') return { enabled: true, sessions: [chatSession], models: ['9router:cc/claude-sonnet-5-5', '9router:cc/claude-opus-5-5', '9router:cc/claude-haiku-5-5'] }
+  if (route === '/chat' && method === 'GET') return { enabled: true, sessions: [chatSession, ...olderChats()], models: ['9router:cc/claude-sonnet-5-5', '9router:cc/claude-opus-5-5', '9router:cc/claude-haiku-5-5'] }
   if (route === '/chat/1' && method === 'GET') return { messages: chatMessages }
+  if (/^\/chat\/\d+$/.test(route) && method === 'GET') {
+    const c = olderChats().find((x) => `/chat/${x.id}` === route)
+    return { messages: c ? [{ id: 1, role: 'user', text: c.title, created_at: c.updated_at }, { id: 2, role: 'assistant', text: 'Contoh jawaban di demo.', model: '9router:cc/claude-sonnet-5-5', created_at: c.updated_at }] : [] }
+  }
   if (route === '/chat' && method === 'POST') {
     const at = new Date().toISOString().replace('T', ' ').slice(0, 19)
     return { session: { id: 2, title: body.text.slice(0, 40), updated_at: at }, messages: [
