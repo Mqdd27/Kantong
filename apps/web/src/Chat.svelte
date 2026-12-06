@@ -13,6 +13,14 @@
   try { model = localStorage.chatModel || '' } catch {}
   let text = $state('')
   let busy = $state(false)
+  // seconds Hermes has been working: a slow answer reads as progress, not a hang
+  let elapsed = $state(0)
+  $effect(() => {
+    if (!busy) return
+    elapsed = 0
+    const t = setInterval(() => elapsed++, 1000)
+    return () => clearInterval(t)
+  })
   let error = $state('')
   let end
 
@@ -109,7 +117,15 @@
       {/each}
     </div>
   {/each}
-  {#if busy}<div class="msg assistant typing"><p>Hermes sedang melihat datamu…</p></div>{/if}
+  {#if busy}
+    <div class="msg assistant typing">
+      <p>
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="shimmer" role="status">Hermes sedang melihat datamu…</span>
+        <span class="secs" aria-hidden="true" class:shown={elapsed >= 3}>{elapsed} detik</span>
+      </p>
+    </div>
+  {/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   <div bind:this={end}></div>
 </section>
@@ -189,7 +205,73 @@
     border-bottom-left-radius: 4px;
   }
   .typing p {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: 10px;
     color: var(--muted);
+  }
+  .dots {
+    display: inline-flex;
+    gap: 4px;
+  }
+  .dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: hop 1.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  }
+  .dots i:nth-child(2) {
+    animation-delay: 0.15s;
+  }
+  .dots i:nth-child(3) {
+    animation-delay: 0.3s;
+  }
+  @keyframes hop {
+    0%, 60%, 100% {
+      transform: translateY(0);
+      opacity: 0.35;
+    }
+    30% {
+      transform: translateY(-4px);
+      opacity: 1;
+    }
+  }
+  /* a highlight sweeping across the muted text: still working */
+  .shimmer {
+    background: linear-gradient(90deg, var(--muted) 40%, var(--text) 50%, var(--muted) 60%) 100% 0 / 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: sweep 2.4s linear infinite;
+  }
+  @keyframes sweep {
+    to {
+      background-position: 0 0;
+    }
+  }
+  /* its line is reserved from the start, so the bubble never jumps when it appears */
+  .secs {
+    grid-column: 2;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0;
+    transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .secs.shown {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dots i {
+      animation: none;
+      opacity: 0.6;
+    }
+    .shimmer {
+      animation: none;
+      background: none;
+      color: var(--muted);
+    }
   }
   time {
     color: var(--muted);
