@@ -11,6 +11,7 @@ const shifted = raw.replace(/\b(20\d\d)-(0[1-9]|1[0-2])\b/g, (_, y, m) => {
   return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`
 })
 const { routes } = JSON.parse(shifted)
+routes['/categories'].push({ name: 'Investasi', type: 'transfer' }) // built-in since 025, after the snapshot
 routes['/categories'] = routes['/categories'].map((c, i) => ({ id: i + 1, custom: false, ...c })) // the snapshot predates ids and custom
 
 const months = Object.keys(routes).filter((k) => k.startsWith('/transactions?month=')).sort()
@@ -46,7 +47,7 @@ for (const [i, [name, cur, coins, cost]] of [['Pintu BTC', 'BTC', 0.00412, 40000
     maturity: null, payout: 0, face: null, updated_at: `${now}-01T00:00:00Z`, rate: PRICES[cur], value_idr: value })
   p.total_idr += value
   p.invested_idr += cost
-  const tx = put({ id: 900 + id, occurred_at: `${now}-0${i + 1}T20:15:00+07:00`, amount: cost, type: 'transfer', category: 'Transfer', merchant: 'Pintu',
+  const tx = put({ id: 900 + id, occurred_at: `${now}-0${i + 1}T20:15:00+07:00`, amount: cost, type: 'transfer', category: 'Investasi', merchant: 'Pintu',
     account: 'BCA', to_account: name, note: '', source: 'manual', source_ref: null, confidence: null, needs_review: false, currency: 'IDR', orig_amount: null,
     to_currency: cur, to_amount: coins })
   routes[`/assets/${id}/activity`] = { transactions: [tx], orders: [] }

@@ -17,7 +17,13 @@
   let currency = $state(tx?.currency ?? 'IDR')
   let orig = $state(tx?.orig_amount ?? '')
   const foreign = $derived(currency !== 'IDR')
-  const assetCur = (name) => s.portfolio.assets.find((a) => a.name.toLowerCase() === name.trim().toLowerCase())?.currency
+  const assetOf = (name) => s.portfolio.assets.find((a) => a.name.toLowerCase() === name.trim().toLowerCase())
+  const assetCur = (name) => assetOf(name)?.currency
+  // money moved into/out of an investment asset (buying coins, funds, bonds) is a transfer filed under Investasi
+  const INVEST = new Set(['stock', 'bond', 'sbn', 'mutual_fund', 'gold', 'crypto'])
+  function investCategory() {
+    if (type === 'transfer' && [account, toAccount].some((n) => INVEST.has(assetOf(n)?.kind)) && cats.some((c) => c.name === 'Investasi')) category = 'Investasi'
+  }
   // currency exchange: the destination asset holds another currency, so ask what it received
   const toCur = $derived(type === 'transfer' && assetCur(toAccount))
   const exchange = $derived(!!toCur && toCur !== currency)
@@ -210,11 +216,11 @@
     <div class:two={type === 'transfer'}>
       <label>{type === 'transfer' ? 'Dari akun' : 'Akun'}
         <input bind:value={account} list="accounts" autocomplete="off" placeholder="mis. Jago"
-          onchange={() => { const c = type === 'transfer' && assetCur(account); if (c && c !== currency) ((currency = c), (amountText = '')) }} />
+          onchange={() => { const c = type === 'transfer' && assetCur(account); if (c && c !== currency) ((currency = c), (amountText = '')); investCategory() }} />
       </label>
       {#if type === 'transfer'}
         <label>Ke akun
-          <input bind:value={toAccount} list="accounts" autocomplete="off" placeholder="kosong = ke orang lain" />
+          <input bind:value={toAccount} list="accounts" autocomplete="off" placeholder="kosong = ke orang lain" onchange={investCategory} />
         </label>
       {/if}
     </div>

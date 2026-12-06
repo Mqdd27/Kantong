@@ -1306,7 +1306,8 @@ func TestCrypto(t *testing.T) {
 		return tx
 	}
 	// buy 0,01 BTC for Rp 10 jt (price per coin = amount / to_amount)
-	post(`"type":"transfer","category":"Transfer","account":"BCA","to_account":"Indodax BTC","amount":10000000,"to_currency":"BTC","to_amount":0.01`)
+	// category Investasi (transfer type, 025): shows under Investasi, still not spending
+	post(`"type":"transfer","category":"Investasi","account":"BCA","to_account":"Indodax BTC","amount":10000000,"to_currency":"BTC","to_amount":0.01`)
 	// sell 0,004 BTC for Rp 4,4 jt
 	post(`"type":"transfer","category":"Transfer","account":"Indodax BTC","to_account":"BCA","currency":"BTC","orig_amount":0.004,"amount":4400000,"to_currency":"IDR","to_amount":4400000`)
 	// sell without an IDR amount: converted at the market price
