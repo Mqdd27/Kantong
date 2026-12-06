@@ -10,6 +10,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   })
   if (res.status === 401) throw new AuthError('unauthorized')
   const data = res.status === 204 ? null : await res.json().catch(() => null)
-  if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`)
+  // slow Hermes replies are committed as 200 early (keep-alive), so an error can arrive in a 200 body
+  if (!res.ok || data?.error) throw new Error(data?.error || `HTTP ${res.status}`)
   return data
 }

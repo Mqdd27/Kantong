@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // newChatServer runs the app with chat on, backed by a fake Hermes using h.
@@ -267,5 +269,41 @@ func TestChatRequiresAuth(t *testing.T) {
 	}
 	if len(seen) != 0 {
 		t.Errorf("unauthenticated request reached Hermes")
+	}
+}
+
+// A slow Hermes turn keeps the connection busy so Cloudflare does not cut it at 100 s (HTTP 524).
+func TestChatKeepAlive(t *testing.T) {
+	defer func(d time.Duration) { keepAliveEvery = d }(keepAliveEvery)
+	keepAliveEvery = 20 * time.Millisecond
+	fail := false
+	srv := newChatServer(t, func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(90 * time.Millisecond)
+		if fail {
+			http.Error(w, "boom", 500)
+			return
+		}
+		w.Write([]byte(`{"choices":[{"message":{"content":"lama"}}]}`))
+	})
+	for _, f := range []bool{false, true} {
+		fail = f
+		req, _ := http.NewRequest("POST", srv.URL+"/api/chat", strings.NewReader(chatBody("hai")))
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		var out struct {
+			Error    string
+			Messages []chatMsg
+		}
+		if res.StatusCode != 200 || !strings.HasPrefix(string(raw), " ") || json.Unmarshal(raw, &out) != nil {
+			t.Fatalf("fail=%v: %d %q", f, res.StatusCode, raw)
+		}
+		if f && out.Error != "Hermes gagal menjawab, coba lagi." || !f && (len(out.Messages) != 2 || out.Messages[1].Text != "lama") {
+			t.Fatalf("fail=%v: %+v", f, out)
+		}
 	}
 }

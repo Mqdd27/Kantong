@@ -43,6 +43,48 @@ const chatPrompt = chatIntro + "\n\n" + chatRules + "\n\nSekarang: %s WIB."
 
 var hermesClient = &http.Client{Timeout: 5 * time.Minute} // agent turns with tool calls can be slow
 
+// Cloudflare closes a request after 100 s without a byte from the server (HTTP 524),
+// and a Hermes turn with tool calls can take minutes. hermesWait runs ask; once it
+// passes keepAliveEvery, the response is committed as 200 JSON and a space goes out
+// every keepAliveEvery (JSON ignores leading whitespace). The returned writer drops
+// the later status code, so an error then arrives as 200 {"error":...}; api.js
+// treats any "error" body as a failure.
+var keepAliveEvery = 20 * time.Second
+
+type headerSent struct{ http.ResponseWriter }
+
+func (headerSent) WriteHeader(int) {}
+
+func hermesWait(w http.ResponseWriter, ask func() (string, error)) (http.ResponseWriter, string, error) {
+	type result struct {
+		reply string
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		reply, err := ask()
+		done <- result{reply, err}
+	}()
+	tick := time.NewTicker(keepAliveEvery)
+	defer tick.Stop()
+	rc := http.NewResponseController(w)
+	out := w
+	for {
+		select {
+		case res := <-done:
+			return out, res.reply, res.err
+		case <-tick.C:
+			if out == w {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				out = headerSent{w}
+			}
+			w.Write([]byte(" "))
+			rc.Flush()
+		}
+	}
+}
+
 type chatMsg struct {
 	ID        int64  `json:"id"`
 	Role      string `json:"role"`
@@ -214,7 +256,7 @@ func (a *app) postChat(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	reply, err := a.askHermes(r, history, in.Text, in.Model)
+	w, reply, err := hermesWait(w, func() (string, error) { return a.askHermes(r, history, in.Text, in.Model) })
 	if err != nil {
 		slog.Error("chat", "err", err)
 		writeErr(w, http.StatusBadGateway, "Hermes gagal menjawab, coba lagi.")
@@ -344,7 +386,9 @@ func (a *app) postReceipt(w http.ResponseWriter, r *http.Request) {
 	if ms := chatModels(a.cfg.chatModels); len(ms) > 0 {
 		model = ms[0] // same default as chat; it must read images
 	}
-	reply, err := a.hermesComplete(r, fmt.Sprintf(chatPrompt, time.Now().In(wib).Format("2006-01-02 15:04 (Monday)")), nil, user, model)
+	w, reply, err := hermesWait(w, func() (string, error) {
+		return a.hermesComplete(r, fmt.Sprintf(chatPrompt, time.Now().In(wib).Format("2006-01-02 15:04 (Monday)")), nil, user, model)
+	})
 	if err != nil {
 		slog.Error("receipt", "err", err)
 		writeErr(w, http.StatusBadGateway, "Hermes gagal membaca struk, coba lagi.")

@@ -209,7 +209,7 @@ func (a *app) postInsight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	system := insightPrompt + "\n\nSekarang: " + time.Now().In(wib).Format("2006-01-02 15:04") + " WIB."
-	reply, err := a.hermesComplete(r, system, nil, insightSummary(ms), in.Model)
+	w, reply, err := hermesWait(w, func() (string, error) { return a.hermesComplete(r, system, nil, insightSummary(ms), in.Model) })
 	if err != nil {
 		slog.Error("insight", "err", err)
 		writeErr(w, http.StatusBadGateway, "Hermes gagal menjawab, coba lagi.")
