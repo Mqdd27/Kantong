@@ -105,7 +105,7 @@
     {#each sessions as c (c.id)}<option value={c.id}>{c.title}</option>{/each}
   </select>
 {/if}
-<p class="muted intro">Dijawab oleh Hermes{#if model}{' '}pakai <b>{short(model)}</b>{/if}. Tiap chat punya konteks sendiri.</p>
+<p class="muted intro">Dijawab oleh Hermes{#if model}{' '}pakai <b>{short(model)}</b>{/if}.</p>
 
 <section class="log" aria-live="polite">
   {#each messages as m (m.id)}
