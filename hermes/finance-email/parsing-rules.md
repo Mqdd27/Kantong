@@ -71,6 +71,10 @@ Planned defaults (from user spec, not from emails):
 - Subscription to Claude/Anthropic -> out / Tagihan, merchant "Claude".
 - Paying a credit card / paylater / loan bill whose account exists as a Kantong asset of kind `credit_card`, `paylater` or `loan` -> type transfer / Transfer, to_account = that asset's name (NOT out / Tagihan: the spending was already booked when the card was used). Spending with that card -> out, account = the card's asset name.
 - Buying foreign currency into an own forex pocket (IDR -> SGD etc.) -> type transfer / Transfer, amount = IDR debited.
+- Paying a crypto exchange (Pintu, Indodax, Tokocrypto, Reku, ...) from a bank = buying coins, not spending: if `data.assets` has exactly one
+  asset of kind `crypto` with a coin currency (e.g. BTC), or the email names the coin and that asset exists -> type transfer / Transfer,
+  to_account = that asset's name, to_currency = its currency, amount = IDR debited, needs_review = true. Put the coins in `to_amount` only when
+  the email shows them; otherwise omit it (Kantong takes the market price at occurred_at). No matching crypto asset -> out / Investasi.
 
 ## Investment orders (Bibit, Stockbit, SBN via any app) -> `orders`, not `transactions`
 One object per email: `{asset, kind, currency, side, amount, status, order_ref, source_ref, occurred_at, note}`
