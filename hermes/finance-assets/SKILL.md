@@ -30,6 +30,7 @@ Config comes from the `.env` of this skill's Hermes profile (`~/.hermes/.env` in
 | Corporate bond | `kind:"bond"`, same fields; `payout` from the coupon schedule, 0 if no coupon |
 | Mutual fund | `kind:"mutual_fund"`; `balance` = nilai sekarang; `invested` = modal; `return_pct` only if the user gives an expected return |
 | Gold (Pegadaian, Antam, Bibit Emas…) | `kind:"gold"`, `currency:"XAU"`; `balance` = **grams** (Kantong prices it daily); `invested` = modal in **IDR** |
+| Crypto (Pintu, Indodax, Tokocrypto…) | `kind:"crypto"`, `currency` = the coin symbol, never its name (Bitcoin→BTC, Ethereum→ETH, Solana→SOL, Cardano→ADA, Dogecoin→DOGE); `balance` = **coins** (Kantong prices it from Indodax); `invested` = modal in **IDR**. A buy is a transaction, not a balance edit: transfer from the bank to this asset with `to_currency` = the coin and `to_amount` = coins (omit `to_amount` when unknown: Kantong takes the price at that time) |
 | Stock (total) | `kind:"stock"`; `balance`, `invested` |
 | Bank / e-wallet | `balance`; for bank `return_pct` = bunga % per tahun if shown |
 | Credit card / paylater / loan | `kind:"credit_card"`, `"paylater"` or `"loan"`; `balance` = amount still owed as a **negative** number (tagihan Rp2.350.000 → `-2350000`); no `invested`; `due_day` = tanggal jatuh tempo (1–31) if shown |

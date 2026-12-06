@@ -38,6 +38,20 @@ function put(t) {
   return t
 }
 
+// Crypto postdates the snapshot: coin assets bought from BCA this month, valued at fixed demo prices.
+const PRICES = { BTC: 1020000000, ETH: 38500000, SOL: 2400000, XRP: 36000, ADA: 9800, DOGE: 3300, BNB: 14500000 } // ponytail: IDR, not live
+for (const [i, [name, cur, coins, cost]] of [['Pintu BTC', 'BTC', 0.00412, 4000000], ['Pintu ETH', 'ETH', 0.085, 3500000], ['Pintu SOL', 'SOL', 1.2, 3000000]].entries()) {
+  const id = 9 + i, p = routes['/assets'], value = Math.round(coins * PRICES[cur])
+  p.assets.push({ id, name, kind: 'crypto', currency: cur, balance: coins, invested: cost, note: '', target: null, target_date: null, return_pct: null,
+    maturity: null, payout: 0, face: null, updated_at: `${now}-01T00:00:00Z`, rate: PRICES[cur], value_idr: value })
+  p.total_idr += value
+  p.invested_idr += cost
+  const tx = put({ id: 900 + id, occurred_at: `${now}-0${i + 1}T20:15:00+07:00`, amount: cost, type: 'transfer', category: 'Transfer', merchant: 'Pintu',
+    account: 'BCA', to_account: name, note: '', source: 'manual', source_ref: null, confidence: null, needs_review: false, currency: 'IDR', orig_amount: null,
+    to_currency: cur, to_amount: coins })
+  routes[`/assets/${id}/activity`] = { transactions: [tx], orders: [] }
+}
+
 const reply = 'Ini versi demo, jadi Hermes tidak benar-benar dihubungi. Di Kantong yang kamu jalankan sendiri, jawaban datang dari agent Hermes kamu dan datanya dibaca lewat skill finance-*.'
 const chatSession = { id: 1, title: 'Makan bulan ini boros tidak?', updated_at: `${now}-10 20:15:00` }
 const chatMessages = [
@@ -57,6 +71,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (route === '/transactions' && method === 'POST') {
     const t = { id: nextId++, to_account: '', note: '', account: '', source: 'manual', source_ref: null, confidence: null, needs_review: false, currency: 'IDR', orig_amount: null, ...body }
     if (t.currency !== 'IDR' && !(t.amount > 0)) t.amount = Math.round(t.orig_amount * 16000) // ponytail: rough demo rate
+    if (t.to_currency in PRICES && !(t.to_amount > 0)) t.to_amount = t.amount / PRICES[t.to_currency] // coins at the demo price
     return put(t)
   }
   if (route.startsWith('/transactions/')) {
@@ -66,6 +81,11 @@ export async function api(path, { method = 'GET', body } = {}) {
     return method === 'DELETE' ? null : put({ ...old, ...body })
   }
 
+  if (route === '/fx') {
+    const c = new URLSearchParams(query).get('currency')
+    if (c in PRICES) return { currency: c, idr: PRICES[c] }
+    throw new Error(`demo: tidak ada harga ${c}`)
+  }
   if (route === '/chat' && method === 'GET') return { enabled: true, sessions: [chatSession], models: [] }
   if (route === '/chat/1' && method === 'GET') return { messages: chatMessages }
   if (route === '/chat' && method === 'POST') {

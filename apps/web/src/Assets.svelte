@@ -15,6 +15,11 @@
   }
   // debts: stored as a negative balance, entered and shown as the amount owed
   const DEBT = new Set(['credit_card', 'paylater', 'loan'])
+  // big coins for the picker; any other Indodax symbol can be typed (price is fetched for whatever is saved)
+  const COINS = [['BTC', 'Bitcoin'], ['ETH', 'Ethereum'], ['SOL', 'Solana'], ['XRP', 'XRP'], ['BNB', 'BNB'], ['ADA', 'Cardano'],
+    ['DOGE', 'Dogecoin'], ['TRX', 'Tron'], ['TON', 'Toncoin'], ['AVAX', 'Avalanche'], ['DOT', 'Polkadot'], ['LINK', 'Chainlink'],
+    ['SUI', 'Sui'], ['LTC', 'Litecoin'], ['SHIB', 'Shiba Inu'], ['PEPE', 'Pepe'], ['USDT', 'Tether'], ['USDC', 'USD Coin']]
+  const coinSymbol = (v) => { const t = v.trim(); return (COINS.find(([, n]) => n.toLowerCase() === t.toLowerCase())?.[0] ?? t).toUpperCase() }
   const coin = (a) => a.kind === 'crypto' && a.currency !== 'IDR'
   const bigIDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', notation: 'compact', maximumFractionDigits: 2 })
   const fmtBig = (n) => mask(bigIDR.format(n)) // coin prices: Rp 821,06 jt
@@ -147,7 +152,7 @@
   async function save(e) {
     e.preventDefault()
     const isDebt = DEBT.has(f.kind)
-    const body = { name: f.name, kind: f.kind, currency: f.currency, balance: (isDebt ? -1 : 1) * (Number(f.balance) || 0), note: f.note,
+    const body = { name: f.name, kind: f.kind, currency: f.kind === 'crypto' ? coinSymbol(f.currency) : f.currency, balance: (isDebt ? -1 : 1) * (Number(f.balance) || 0), note: f.note,
       invested: isDebt || f.invested === '' || f.invested == null ? null : Number(f.invested),
       target: !isDebt && !BONDS.has(f.kind) && Number(f.target) > 0 ? Number(f.target) : null,
       target_date: !isDebt && !BONDS.has(f.kind) && f.target ? f.target_date || null : null,
@@ -219,7 +224,7 @@
           {#if k}<span class="meta">Bersama {k.members.map((m) => m.username).join(', ')}</span>{/if}
         {/if}
         <span class="meta">
-          {#if a.currency !== 'IDR'}{fmtCur(a.balance, a.currency)}{#if !coin(a)} · 1 {a.currency === 'XAU' ? 'gram' : a.currency} = {fmtIDR.format(a.rate)}{/if}{/if}
+          {#if a.currency !== 'IDR'}{fmtCur(a.balance, a.currency)}{#if !coin(a)}{' · '}1 {a.currency === 'XAU' ? 'gram' : a.currency} = {fmtIDR.format(a.rate)}{/if}{/if}
           {#if a.invested}{a.currency !== 'IDR' ? ' · ' : ''}modal {fmtCur(a.invested, idrModal(a) ? 'IDR' : a.currency)}{/if}
         </span>
         {#if coin(a)}
@@ -370,7 +375,9 @@
         </label>
         {#if f.kind === 'crypto'}
           <label>Koin
-            <input bind:value={f.currency} required maxlength="10" autocapitalize="characters" autocomplete="off" placeholder="mis. BTC" />
+            <input bind:value={f.currency} list="coins" required maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="mis. BTC, Cardano"
+              onchange={() => (f.currency = coinSymbol(f.currency))} />
+            <datalist id="coins">{#each COINS as [sym, name]}<option value={sym}>{name}</option>{/each}</datalist>
           </label>
         {:else}
           <label>Mata uang
@@ -384,7 +391,7 @@
       {#if f.kind === 'crypto' && !CURRENCIES.includes(f.currency.toUpperCase())}
         <small class="hint">Beli/jual = transaksi Transfer dari/ke akun ini; saldo koinnya ikut berubah dan nilainya ikut harga Indodax.</small>
       {/if}
-      <label>{f.currency === 'XAU' ? 'Jumlah (gram)' : DEBT.has(f.kind) ? `Sisa utang (${f.currency})` : `Nilai sekarang (${f.currency})`}
+      <label>{f.currency === 'XAU' ? 'Jumlah (gram)' : f.kind === 'crypto' && f.currency !== 'IDR' ? `Jumlah koin (${f.currency || 'koin'})` : DEBT.has(f.kind) ? `Sisa utang (${f.currency})` : `Nilai sekarang (${f.currency})`}
         <input type="number" inputmode="decimal" step="any" bind:value={f.balance} required />
       </label>
       {#if DEBT.has(f.kind)}
