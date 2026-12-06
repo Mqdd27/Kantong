@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte'
+  import { api } from './lib/api.js'
   import { s, fmtNum, fmtIDR, CURRENCIES, jakartaLocal, createTx, updateTx, deleteTx, addRule, loadAssets, act, addCategory } from './lib/store.svelte.js'
 
   /** tx = undefined → add, otherwise edit */
@@ -16,10 +17,22 @@
   let currency = $state(tx?.currency ?? 'IDR')
   let orig = $state(tx?.orig_amount ?? '')
   const foreign = $derived(currency !== 'IDR')
+  const assetCur = (name) => s.portfolio.assets.find((a) => a.name.toLowerCase() === name.trim().toLowerCase())?.currency
   // currency exchange: the destination asset holds another currency, so ask what it received
-  const toCur = $derived(type === 'transfer' && s.portfolio.assets.find((a) => a.name.toLowerCase() === toAccount.trim().toLowerCase())?.currency)
+  const toCur = $derived(type === 'transfer' && assetCur(toAccount))
   const exchange = $derived(!!toCur && toCur !== currency)
+  // selling a coin (or foreign cash) into a rupiah account: what it received is the IDR amount
+  const sell = $derived(exchange && foreign && toCur === 'IDR')
   let toAmt = $state(tx?.to_amount ?? '')
+  // buying a coin with rupiah: the coins may be left empty, the server takes the Indodax price at that time
+  const coinBuy = $derived(exchange && !foreign && !CURRENCIES.includes(toCur))
+  let price = $state(null) // IDR per coin at `when`, for the preview
+  $effect(() => {
+    price = null
+    if (!coinBuy) return
+    const at = when + ':00+07:00', cur = toCur
+    api(`/fx?currency=${cur}&at=${encodeURIComponent(at)}`).then((r) => { if (at === when + ':00+07:00' && cur === toCur) price = r.idr }, () => {})
+  })
   let when = $state(tx ? jakartaLocal(new Date(tx.occurred_at)) : jakartaLocal())
 
   const cats = $derived(s.categories.filter((c) => c.type === type))
@@ -64,12 +77,13 @@
   function save(e) {
     e.preventDefault()
     if (foreign ? !(orig > 0) : !amount) return
-    if (exchange && !(toAmt > 0)) return
+    if (exchange && !coinBuy && !(toAmt > 0)) return
     const fields = { occurred_at: when + ':00+07:00', type, category, merchant, note, currency, account, to_account: type === 'transfer' ? toAccount : '' }
     if (foreign) fields.orig_amount = Number(orig)
-    if (exchange) Object.assign(fields, { to_currency: toCur, to_amount: Number(toAmt) })
+    if (exchange) Object.assign(fields, toAmt > 0 ? { to_currency: toCur, to_amount: Number(toAmt) } : { to_currency: toCur })
     else if (tx?.to_currency) fields.to_currency = '' // no longer an exchange
-    if (amount) fields.amount = amount // foreign + empty IDR: server converts at that day's rate
+    if (sell) fields.amount = Number(toAmt)
+    else if (amount) fields.amount = amount // foreign + empty IDR: server converts at that day's rate
     if (corrected && always) addRule(merchant, type, category)
     if (tx) updateTx(tx.id, { ...fields, needs_review: false })
     else createTx({ ...fields, source: 'manual' })
@@ -142,7 +156,7 @@
     <div class="amt">
       <label>Mata uang
         <select bind:value={currency} onchange={() => (amountText = '')}>
-          {#each CURRENCIES as c}<option>{c}</option>{/each}
+          {#each CURRENCIES.includes(currency) ? CURRENCIES : [...CURRENCIES, currency] as c}<option>{c}</option>{/each}
         </select>
       </label>
       {#if foreign}
@@ -155,7 +169,7 @@
         </label>
       {/if}
     </div>
-    {#if foreign}
+    {#if foreign && !sell}
       <label>Terpotong (Rp), kosongkan = pakai kurs hari itu
         <input inputmode="numeric" value={amountText} oninput={onAmount} placeholder="otomatis" />
       </label>
@@ -195,7 +209,8 @@
     {/if}
     <div class:two={type === 'transfer'}>
       <label>{type === 'transfer' ? 'Dari akun' : 'Akun'}
-        <input bind:value={account} list="accounts" autocomplete="off" placeholder="mis. Jago" />
+        <input bind:value={account} list="accounts" autocomplete="off" placeholder="mis. Jago"
+          onchange={() => { const c = type === 'transfer' && assetCur(account); if (c && c !== currency) ((currency = c), (amountText = '')) }} />
       </label>
       {#if type === 'transfer'}
         <label>Ke akun
@@ -203,8 +218,19 @@
         </label>
       {/if}
     </div>
-    {#if exchange}
-      <label>Diterima ({toCur}){!foreign && amount && toAmt > 0 ? ` · kurs ${(amount / toAmt).toLocaleString('id-ID', { maximumFractionDigits: 2 })}` : ''}
+    {#if coinBuy}
+      <label>Diterima ({toCur}), kosongkan = pakai harga saat itu
+        <input type="number" inputmode="decimal" step="any" min="0" bind:value={toAmt}
+          placeholder={price && amount ? `≈ ${(amount / price).toLocaleString('id-ID', { maximumFractionDigits: 8 })}` : 'otomatis'} />
+      </label>
+      <small class="hint" aria-live="polite">
+        {toAmt > 0 && amount ? `Harga ${fmtIDR.format(amount / toAmt)}/${toCur}`
+          : price ? `Harga Indodax saat itu ${fmtIDR.format(price)}/${toCur}`
+          : 'Harga diambil dari Indodax sesuai tanggal & jam transaksi.'}
+      </small>
+    {:else if exchange}
+      <label>Diterima ({toCur}){!foreign && amount && toAmt > 0 ? ` · kurs ${(amount / toAmt).toLocaleString('id-ID', { maximumFractionDigits: 2 })}`
+        : sell && orig > 0 && toAmt > 0 ? ` · harga ${(toAmt / orig).toLocaleString('id-ID', { maximumFractionDigits: 2 })}/${currency}` : ''}
         <input type="number" inputmode="decimal" step="any" min="0" bind:value={toAmt} required />
       </label>
     {/if}
@@ -261,6 +287,11 @@
     width: 20px;
     height: 20px;
     margin: 0;
+  }
+  .hint {
+    margin-top: -6px;
+    font-size: 12px;
+    color: var(--muted);
   }
   .amt {
     display: grid;

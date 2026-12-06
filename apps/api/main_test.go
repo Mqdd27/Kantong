@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -33,12 +34,22 @@ func newTestApp(t *testing.T) (*app, *httptest.Server) {
 			w.Write([]byte(`{"price":3110.34768}`)) // 100 USD per gram
 			return
 		}
+		if r.URL.Path == "/tradingview/history_v2" && r.URL.Query().Get("symbol") == "BTCIDR" {
+			from := r.URL.Query().Get("from") // one candle inside the window: Rp 800 jt
+			w.Write([]byte(`[{"Time":` + from + `,"Close":800000000}]`))
+			return
+		}
+		if r.URL.Path == "/api/ticker/btcidr" {
+			w.Write([]byte(`{"ticker":{"last":"1000000000"}}`)) // 1 BTC = Rp 1 miliar
+			return
+		}
 		w.Write([]byte(`{"rates":{"USD":0.00005,"SGD":0.0001}}`)) // 1 USD = 20000, 1 SGD = 10000
 	}))
 	t.Cleanup(fx.Close)
 	a, err := newApp(config{
 		fxURL:         fx.URL,
 		goldURL:       fx.URL,
+		cryptoURL:     fx.URL,
 		dbPath:        filepath.Join(t.TempDir(), "t.db"),
 		apiToken:      token,
 		appPassword:   "pw",
@@ -1226,7 +1237,7 @@ func TestCurrencyExchange(t *testing.T) {
 		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_currency":"JPY"`,                // no to_amount
 		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_amount":5`,                      // no to_currency
 		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_currency":"IDR","to_amount":5`,  // same currency
-		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_currency":"JPYY","to_amount":5`, // bad code
+		`"account":"BCA","to_account":"BCA JPY","amount":1,"to_currency":"JP-Y","to_amount":5`, // bad code
 	} {
 		if c, _ := post(bad); c != 400 {
 			t.Errorf("accepted %s: %d", bad, c)
@@ -1276,5 +1287,63 @@ func TestExchangeMigration(t *testing.T) {
 	tx, err := scanTx(db.QueryRow(`SELECT ` + txCols + ` FROM transactions`))
 	if err != nil || tx.Amount != 16000 || tx.ToAccount != "BCA JPY" || tx.ToCurrency != nil || tx.ToAmount != nil {
 		t.Fatalf("%+v %v", tx, err)
+	}
+}
+
+// Crypto (#31): buying a coin is a currency exchange into the coin asset, selling the reverse.
+func TestCrypto(t *testing.T) {
+	srv := newTestServer(t)
+	call(t, srv, "POST", "/api/assets", `{"name":"BCA","kind":"bank","balance":20000000}`, nil)
+	call(t, srv, "POST", "/api/assets", `{"name":"Indodax BTC","kind":"crypto","currency":"btc","balance":0}`, nil)
+	call(t, srv, "POST", "/api/assets", `{"name":"Indodax ETH","kind":"crypto","currency":"ETH","balance":0.5,"invested":5000000}`, nil)
+	time.Sleep(2 * time.Second) // anchor (second precision) < transactions
+	at := time.Now().Add(-time.Second).In(wib).Format(time.RFC3339)
+	post := func(b string) Tx {
+		var tx Tx
+		if c := call(t, srv, "POST", "/api/transactions", `{"occurred_at":"`+at+`","source":"manual",`+b+`}`, &tx); c != 201 {
+			t.Fatalf("%s: %d", b, c)
+		}
+		return tx
+	}
+	// buy 0,01 BTC for Rp 10 jt (price per coin = amount / to_amount)
+	post(`"type":"transfer","category":"Transfer","account":"BCA","to_account":"Indodax BTC","amount":10000000,"to_currency":"BTC","to_amount":0.01`)
+	// sell 0,004 BTC for Rp 4,4 jt
+	post(`"type":"transfer","category":"Transfer","account":"Indodax BTC","to_account":"BCA","currency":"BTC","orig_amount":0.004,"amount":4400000,"to_currency":"IDR","to_amount":4400000`)
+	// sell without an IDR amount: converted at the market price
+	if tx := post(`"type":"transfer","category":"Transfer","account":"Indodax BTC","to_account":"BCA","currency":"BTC","orig_amount":0.001,"to_currency":"IDR","to_amount":1000000`); tx.Amount != 1000000 {
+		t.Errorf("market-priced amount = %d", tx.Amount)
+	}
+	// buy with only the rupiah amount: coins at the price then (Rp 800 jt) → 0,00025 BTC
+	if tx := post(`"type":"transfer","category":"Transfer","account":"BCA","to_account":"Indodax BTC","amount":200000,"to_currency":"BTC"`); tx.ToAmount == nil || *tx.ToAmount != 0.00025 {
+		t.Errorf("auto coins = %v", tx.ToAmount)
+	}
+	var fx struct{ IDR float64 }
+	if call(t, srv, "GET", "/api/fx?currency=BTC&at="+url.QueryEscape(at), "", &fx); fx.IDR != 8e8 {
+		t.Errorf("price at = %v", fx.IDR)
+	}
+	// an old-style purchase (plain spending, no coins) still only debits BCA
+	post(`"type":"out","category":"Investasi","account":"BCA","amount":100000`)
+
+	var p portfolio
+	call(t, srv, "GET", "/api/assets", "", &p)
+	got := map[string]Asset{}
+	for _, x := range p.Assets {
+		x.Balance = math.Round(x.Balance*1e8) / 1e8
+		got[x.Name] = x
+	}
+	if b := got["BCA"]; b.Balance != 15100000 {
+		t.Errorf("BCA = %v", b.Balance)
+	}
+	// modal at average cost: Rp 10,2 jt for 0,01025 BTC, 0,00525 still held
+	if b := got["Indodax BTC"]; b.Currency != "BTC" || b.Balance != 0.00525 || b.Rate != 1e9 || b.ValueIDR != 5250000 ||
+		b.Invested == nil || math.Round(*b.Invested) != 5224390 {
+		t.Errorf("BTC = %+v", b)
+	}
+	// no market price for ETH: valued at its IDR modal, not reported missing
+	if e := got["Indodax ETH"]; e.Rate != 0 || e.ValueIDR != 5000000 || len(p.MissingRates) != 0 {
+		t.Errorf("ETH = %+v, missing %v", e, p.MissingRates)
+	}
+	if p.TotalIDR != 15100000+5250000+5000000 {
+		t.Errorf("total = %d", p.TotalIDR)
 	}
 }

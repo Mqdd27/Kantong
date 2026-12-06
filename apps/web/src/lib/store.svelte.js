@@ -312,6 +312,7 @@ export const CURRENCIES = ['IDR', 'USD', 'SGD', 'CNY', 'JPY', 'KRW', 'EUR', 'AUD
 // XAU balances are grams of gold (priced per gram by the API)
 export const fmtCur = (amount, currency = 'IDR') => mask(
   currency === 'XAU' ? `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 }).format(amount)} gram` :
+  !CURRENCIES.includes(currency) ? `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 8 }).format(amount)} ${currency}` : // coin, e.g. 0,005 BTC
   new Intl.NumberFormat('id-ID', { style: 'currency', currency, maximumFractionDigits: currency === 'IDR' ? 0 : 2 }).format(amount))
 
 export async function loadAssets() {

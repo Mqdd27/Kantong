@@ -167,7 +167,7 @@ func (a *app) checkTx(ctx context.Context, uid int64, t *Tx) map[string]any {
 
 	var ok bool
 	if t.Currency, ok = normCurrency(t.Currency); !ok {
-		return badTx("currency must be a 3-letter ISO code, e.g. USD")
+		return badTx("currency must be a 3-letter ISO code or coin symbol, e.g. USD or BTC")
 	}
 	if t.Currency == "IDR" {
 		t.OrigAmount = nil
@@ -194,9 +194,17 @@ func (a *app) checkTx(ctx context.Context, uid int64, t *Tx) map[string]any {
 		}
 		switch {
 		case !ok:
-			return badTx("to_currency must be a 3-letter ISO code, e.g. JPY")
+			return badTx("to_currency must be a 3-letter ISO code or coin symbol, e.g. JPY or BTC")
 		case c == t.Currency:
 			return badTx("to_currency must differ from currency; leave both empty for a same-currency transfer")
+		case t.ToAmount == nil && t.Currency == "IDR" && t.Amount > 0:
+			// buying a coin with only the rupiah amount known: coins at the market price then
+			price, err := a.cryptoPriceAt(ctx, c, ts)
+			if err != nil {
+				return badTx("to_amount (amount received in to_currency) is required for a currency exchange")
+			}
+			v := float64(t.Amount) / price
+			t.ToAmount = &v
 		case t.ToAmount == nil || *t.ToAmount <= 0:
 			return badTx("to_amount (amount received in to_currency) is required for a currency exchange")
 		}

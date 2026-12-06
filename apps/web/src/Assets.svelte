@@ -6,7 +6,7 @@
   import Icon from './Icon.svelte'
   import { kindLook } from './lib/look.js'
   import { api } from './lib/api.js'
-  import { s, fmtIDR, fmtCur, fmtShort, loadAssets, CURRENCIES, saveAsset, deleteAsset, act as run } from './lib/store.svelte.js'
+  import { s, mask, fmtIDR, fmtCur, fmtShort, loadAssets, CURRENCIES, saveAsset, deleteAsset, act as run } from './lib/store.svelte.js'
 
   const KINDS = {
     bank: 'Bank', ewallet: 'E-wallet', forex: 'Valas', cash: 'Tunai', stock: 'Saham', bond: 'Obligasi',
@@ -15,6 +15,10 @@
   }
   // debts: stored as a negative balance, entered and shown as the amount owed
   const DEBT = new Set(['credit_card', 'paylater', 'loan'])
+  const coin = (a) => a.kind === 'crypto' && a.currency !== 'IDR'
+  const bigIDR = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', notation: 'compact', maximumFractionDigits: 2 })
+  const fmtBig = (n) => mask(bigIDR.format(n)) // coin prices: Rp 821,06 jt
+  const idrModal = (a) => a.currency === 'XAU' || a.kind === 'crypto' // modal in IDR, balance in grams/coins (api idrModal)
 
   const BONDS = new Set(['bond', 'sbn']) // payout + maturity instead of a savings goal
   const PAYOUT = { 1: 'bulan', 3: '3 bulan', 6: '6 bulan', 12: 'tahun' } // months between coupons; 0 = none
@@ -215,9 +219,12 @@
           {#if k}<span class="meta">Bersama {k.members.map((m) => m.username).join(', ')}</span>{/if}
         {/if}
         <span class="meta">
-          {#if a.currency !== 'IDR'}{fmtCur(a.balance, a.currency)} · 1 {a.currency === 'XAU' ? 'gram' : a.currency} = {fmtIDR.format(a.rate)}{/if}
-          {#if a.invested}{a.currency !== 'IDR' ? ' · ' : ''}modal {fmtCur(a.invested, a.currency === 'XAU' ? 'IDR' : a.currency)}{/if}
+          {#if a.currency !== 'IDR'}{fmtCur(a.balance, a.currency)}{#if !coin(a)} · 1 {a.currency === 'XAU' ? 'gram' : a.currency} = {fmtIDR.format(a.rate)}{/if}{/if}
+          {#if a.invested}{a.currency !== 'IDR' ? ' · ' : ''}modal {fmtCur(a.invested, idrModal(a) ? 'IDR' : a.currency)}{/if}
         </span>
+        {#if coin(a)}
+          <span class="meta">{#if a.invested && a.balance > 0}Beli rata-rata {fmtBig(a.invested / a.balance)} →{" "}{/if}{a.rate ? `kini ${fmtBig(a.rate)}/${a.currency}` : 'harga pasar tidak ada, dinilai pakai modal'}</span>
+        {/if}
         {#if a.due_date}
           {@const d = due(a)}
           <span class="meta {d.cls}">{d.txt}</span>
@@ -237,8 +244,9 @@
       <span class="val" class:out={a.value_idr < 0}>
         {fmtIDR.format(a.value_idr)}
         {#if a.invested && !DEBT.has(a.kind)}
-          {@const pl = ((a.currency === 'XAU' ? a.value_idr : a.balance) - a.invested) / a.invested}
-          <small class:in={pl >= 0} class:out={pl < 0}>{pl >= 0 ? '+' : ''}{(pl * 100).toFixed(1)}%</small>
+          {@const gain = (idrModal(a) ? a.value_idr : a.balance) - a.invested}
+          {@const pl = gain / a.invested}
+          <small class:in={pl >= 0} class:out={pl < 0}>{pl >= 0 ? '+' : '−'}{fmtCur(Math.abs(gain), idrModal(a) ? 'IDR' : a.currency)} · {(Math.abs(pl) * 100).toFixed(1)}%</small>
         {/if}
       </span>
     </button>
@@ -360,12 +368,21 @@
         <label>Jenis
           <select bind:value={f.kind} onchange={() => { if (f.kind === 'gold' && f.currency === 'IDR') f.currency = 'XAU' }}>{#each Object.entries(KINDS) as [k, v]}<option value={k}>{v}</option>{/each}</select>
         </label>
-        <label>Mata uang
-          <select bind:value={f.currency}>{#each CURRENCIES as c}<option value={c}>{c === 'XAU' ? 'Emas (gram)' : c}</option>{/each}</select>
-        </label>
+        {#if f.kind === 'crypto'}
+          <label>Koin
+            <input bind:value={f.currency} required maxlength="10" autocapitalize="characters" autocomplete="off" placeholder="mis. BTC" />
+          </label>
+        {:else}
+          <label>Mata uang
+            <select bind:value={f.currency}>{#each CURRENCIES as c}<option value={c}>{c === 'XAU' ? 'Emas (gram)' : c}</option>{/each}</select>
+          </label>
+        {/if}
       </div>
       {#if f.kind === 'gold' && f.currency !== 'XAU'}
         <small class="hint">Pilih mata uang <b>Emas (gram)</b> lalu isi jumlah gram, biar nilainya ikut harga emas harian.</small>
+      {/if}
+      {#if f.kind === 'crypto' && !CURRENCIES.includes(f.currency.toUpperCase())}
+        <small class="hint">Beli/jual = transaksi Transfer dari/ke akun ini; saldo koinnya ikut berubah dan nilainya ikut harga Indodax.</small>
       {/if}
       <label>{f.currency === 'XAU' ? 'Jumlah (gram)' : DEBT.has(f.kind) ? `Sisa utang (${f.currency})` : `Nilai sekarang (${f.currency})`}
         <input type="number" inputmode="decimal" step="any" bind:value={f.balance} required />
@@ -376,7 +393,7 @@
         </label>
         <small class="hint">Isi jumlah yang masih harus dibayar. Belanja dengan akun “{f.name || 'nama ini'}” menambah utang; bayar tagihan = transaksi Transfer dari rekening ke akun ini. Cicilan rutin: buat transaksi berulang jenis Transfer ke akun ini di Budget. Bunga/denda: update sisa utang sesuai tagihan, selisihnya masuk Review.</small>
       {:else}
-      <label>Modal / total disetor ({f.currency === 'XAU' ? 'IDR' : f.currency}), opsional
+      <label>Modal / total disetor ({idrModal(f) ? 'IDR' : f.currency}), opsional
         <input type="number" inputmode="decimal" step="any" bind:value={f.invested} />
       </label>
       {/if}

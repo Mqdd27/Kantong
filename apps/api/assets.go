@@ -107,6 +107,36 @@ func scanOrder(s scanner) (Order, error) {
 }
 
 // Clients refetch /api/assets on this event, which also refreshes today's snapshot.
+// liveCost is a coin asset's modal (IDR) at average cost: the saved modal plus every buy since the
+// saved balance, spread over all coins acquired, times the coins held now. Coins received as income
+// count at zero cost. Nil when the saved balance holds coins of unknown cost (no modal entered).
+// ponytail: average cost over the whole period, ignoring the order of buys and sells.
+func (a *app) liveCost(ctx context.Context, x Asset) (*float64, error) {
+	if x.Invested == nil && x.Balance != 0 {
+		return nil, nil
+	}
+	var cost, coins float64
+	err := a.db.QueryRowContext(ctx, `SELECT
+		COALESCE(SUM(CASE WHEN type = 'transfer' AND lower(to_account) = @name AND to_currency = @currency THEN amount ELSE 0 END), 0),
+		COALESCE(SUM(CASE WHEN type = 'transfer' AND lower(to_account) = @name AND to_currency = @currency THEN to_amount
+			WHEN type = 'in' AND currency = @currency THEN orig_amount ELSE 0 END), 0)
+		FROM transactions WHERE `+assetTxScope+` AND needs_review = 0
+		AND julianday(occurred_at) > julianday(@anchor)`, assetTxArgs(x, sql.Named("currency", x.Currency), sql.Named("anchor", x.UpdatedAt))...).Scan(&cost, &coins)
+	if err != nil || cost == 0 {
+		return x.Invested, err
+	}
+	if x.Invested != nil {
+		cost += *x.Invested
+	}
+	now, err := a.liveBalance(ctx, x)
+	v := cost / (x.Balance + coins) * now
+	return &v, err
+}
+
+// idrModal reports whether x's modal (invested) is in IDR rather than its own currency:
+// gold in grams and coins are bought with rupiah.
+func idrModal(x Asset) bool { return x.Currency == "XAU" || x.Kind == "crypto" }
+
 func (a *app) assetsChanged(uid int64) { a.hub.publish(uid, "assets.changed", map[string]any{}) }
 
 func validAsset(w http.ResponseWriter, x *Asset) bool {
@@ -125,7 +155,7 @@ func validAsset(w http.ResponseWriter, x *Asset) bool {
 	case !assetKinds[x.Kind]:
 		writeErr(w, http.StatusBadRequest, "kind must be one of bank, ewallet, forex, cash, stock, bond, sbn, mutual_fund, gold, crypto, other, credit_card, paylater, loan")
 	case !ok:
-		writeErr(w, http.StatusBadRequest, "currency must be a 3-letter ISO code")
+		writeErr(w, http.StatusBadRequest, "currency must be a 3-letter ISO code or coin symbol, e.g. USD or BTC")
 	case x.Target != nil && *x.Target <= 0:
 		writeErr(w, http.StatusBadRequest, "target must be positive")
 	case x.TargetDate != nil && !validDate(*x.TargetDate):
@@ -173,6 +203,11 @@ func (a *app) portfolio(ctx context.Context, uid int64) (p portfolio, err error)
 
 	for i := range p.Assets {
 		x := &p.Assets[i]
+		if x.Kind == "crypto" && x.Currency != "IDR" {
+			if x.Invested, err = a.liveCost(ctx, *x); err != nil {
+				return p, err
+			}
+		}
 		if x.Balance, err = a.liveBalance(ctx, *x); err != nil {
 			return p, err
 		}
@@ -181,21 +216,25 @@ func (a *app) portfolio(ctx context.Context, uid int64) (p portfolio, err error)
 				return p, err
 			}
 		}
-		rate, err := a.idrRate(ctx, x.Currency, "")
-		if err != nil {
+		costIDR := x.Invested != nil && idrModal(*x) // gold/crypto modal is entered in IDR, balance in grams/coins
+		basis := 0.0
+		if rate, err := a.idrRate(ctx, x.Currency, ""); err == nil {
+			x.Rate = rate
+			x.ValueIDR = int64(math.Round(x.Balance * rate))
+			basis = x.Balance * rate
+			if x.Invested != nil {
+				basis = *x.Invested * rate
+			}
+		} else if !costIDR {
 			p.MissingRates = append(p.MissingRates, x.Currency)
 			continue
+		} else { // no market price (Rate stays 0): value it at cost
+			x.ValueIDR = int64(math.Round(*x.Invested))
 		}
-		x.Rate = rate
-		x.ValueIDR = int64(math.Round(x.Balance * rate))
+		if costIDR {
+			basis = *x.Invested
+		}
 		p.TotalIDR += x.ValueIDR
-		basis := x.Balance * rate
-		if x.Invested != nil {
-			basis = *x.Invested * rate
-			if x.Currency == "XAU" { // gold modal is entered in IDR, balance in grams
-				basis = *x.Invested
-			}
-		}
 		p.InvestedIDR += int64(math.Round(basis))
 	}
 

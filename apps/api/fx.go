@@ -10,7 +10,8 @@ import (
 	"time"
 )
 
-var currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
+// ISO 4217 codes, plus coin symbols for crypto assets (BTC, USDT, 1INCH).
+var currencyRe = regexp.MustCompile(`^[A-Z0-9]{2,10}$`)
 
 func normCurrency(c string) (string, bool) {
 	c = strings.ToUpper(strings.TrimSpace(c))
@@ -69,7 +70,71 @@ func (a *app) idrRate(ctx context.Context, cur, date string) (float64, error) {
 	if per := body.Rates[cur]; per > 0 {
 		return 1 / per, nil
 	}
+	if r, err := a.cryptoRate(ctx, cur); err == nil { // not a fiat currency: maybe a coin
+		return r, nil
+	}
 	return 0, fmt.Errorf("no exchange rate for %s", cur)
+}
+
+// cryptoPriceAt returns IDR per coin at t: the close of the last Indodax 15-minute candle at or
+// before t. A purchase recorded with only its rupiah amount gets its coins from this.
+// ponytail: exchange last-trade price, not the user's actual fill (spread, fees ignored).
+func (a *app) cryptoPriceAt(ctx context.Context, coin string, t time.Time) (float64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	u := fmt.Sprintf("%s/tradingview/history_v2?symbol=%sIDR&tf=15&from=%d&to=%d", a.cfg.cryptoURL, coin, t.Add(-time.Hour).Unix(), t.Unix())
+	req, err := http.NewRequestWithContext(ctx, "GET", u, nil)
+	if err != nil {
+		return 0, fmt.Errorf("crypto request: %w", err)
+	}
+	req.Header.Set("User-Agent", "kantong")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("crypto fetch: %w", err)
+	}
+	defer res.Body.Close()
+	var candles []struct {
+		Time  int64
+		Close float64
+	}
+	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&candles) != nil {
+		return 0, fmt.Errorf("crypto fetch %s: HTTP %d", coin, res.StatusCode)
+	}
+	for i := len(candles) - 1; i >= 0; i-- {
+		if candles[i].Time <= t.Unix() && candles[i].Close > 0 {
+			return candles[i].Close, nil
+		}
+	}
+	return 0, fmt.Errorf("no %s price at %s", coin, t.Format(time.RFC3339))
+}
+
+// cryptoRate returns IDR per coin from the Indodax public ticker, cached per day under today's date,
+// so the idrRate cache lookup finds it next time.
+// ponytail: one price per day and no history (past dates use today); cache per hour if that drifts too much.
+func (a *app) cryptoRate(ctx context.Context, coin string) (float64, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", a.cfg.cryptoURL+"/api/ticker/"+strings.ToLower(coin)+"idr", nil)
+	if err != nil {
+		return 0, fmt.Errorf("crypto request: %w", err)
+	}
+	req.Header.Set("User-Agent", "kantong")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("crypto fetch: %w", err)
+	}
+	defer res.Body.Close()
+	var body struct {
+		Ticker struct {
+			Last float64 `json:"last,string"`
+		} `json:"ticker"`
+	}
+	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&body) != nil || body.Ticker.Last <= 0 {
+		return 0, fmt.Errorf("crypto fetch %s: HTTP %d", coin, res.StatusCode)
+	}
+	a.db.ExecContext(ctx, `INSERT OR REPLACE INTO fx_rates (date, currency, idr) VALUES (?, ?, ?)`,
+		time.Now().In(wib).Format(time.DateOnly), coin, body.Ticker.Last)
+	return body.Ticker.Last, nil
 }
 
 // goldRate returns IDR per gram of gold (Kantong's "XAU" balance is grams), from the

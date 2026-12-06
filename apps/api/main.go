@@ -33,10 +33,10 @@ var migrationsFS embed.FS
 var wib = time.FixedZone("WIB", 7*3600)
 
 type config struct {
-	port, dbPath, apiToken, appUser, appPassword, sessionSecret, fxURL, goldURL string // appUser/appPassword: first account only
-	tgAPI, tgToken, tgChat                                                      string // Telegram notifications; off when token/chat empty
-	insecureCookie                                                              bool   // COOKIE_SECURE=false: allow login over plain HTTP (no PWA install/push then)
-	hermesURL, hermesKey, chatModels                                            string // AI chat via Hermes; off when the URL is empty
+	port, dbPath, apiToken, appUser, appPassword, sessionSecret, fxURL, goldURL, cryptoURL string // appUser/appPassword: first account only
+	tgAPI, tgToken, tgChat                                                                 string // Telegram notifications; off when token/chat empty
+	insecureCookie                                                                         bool   // COOKIE_SECURE=false: allow login over plain HTTP (no PWA install/push then)
+	hermesURL, hermesKey, chatModels                                                       string // AI chat via Hermes; off when the URL is empty
 }
 
 type app struct {
@@ -62,6 +62,7 @@ func main() {
 		insecureCookie: os.Getenv("COOKIE_SECURE") == "false",
 		fxURL:          env("FX_URL", "https://api.frankfurter.dev"),
 		goldURL:        env("GOLD_URL", "https://api.gold-api.com"),
+		cryptoURL:      env("CRYPTO_URL", "https://indodax.com"),
 		tgAPI:          env("TELEGRAM_API", "https://api.telegram.org"),
 		tgToken:        os.Getenv("TELEGRAM_BOT_TOKEN"),
 		tgChat:         os.Getenv("TELEGRAM_CHAT_ID"),
@@ -229,10 +230,21 @@ func (a *app) routes() http.Handler {
 	api.HandleFunc("GET /api/fx", func(w http.ResponseWriter, r *http.Request) {
 		c, ok := normCurrency(r.URL.Query().Get("currency"))
 		if !ok {
-			writeErr(w, http.StatusBadRequest, "currency must be a 3-letter ISO code")
+			writeErr(w, http.StatusBadRequest, "currency must be a 3-letter ISO code or coin symbol")
 			return
 		}
-		rate, err := a.idrRate(r.Context(), c, r.URL.Query().Get("date"))
+		var rate float64
+		var err error
+		if at := r.URL.Query().Get("at"); at != "" { // a coin's price at that moment (RFC3339)
+			ts, perr := time.Parse(time.RFC3339, at)
+			if perr != nil {
+				writeErr(w, http.StatusBadRequest, "at must be RFC3339")
+				return
+			}
+			rate, err = a.cryptoPriceAt(r.Context(), c, ts)
+		} else {
+			rate, err = a.idrRate(r.Context(), c, r.URL.Query().Get("date"))
+		}
 		if err != nil {
 			writeErr(w, http.StatusBadGateway, err.Error())
 			return
