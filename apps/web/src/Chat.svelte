@@ -4,6 +4,9 @@
   import { act, fmtTime } from './lib/store.svelte.js'
   import PageHead from './PageHead.svelte'
   import Icon from './Icon.svelte'
+  import ChatHistory from './ChatHistory.svelte'
+  import ModelPill from './ModelPill.svelte'
+  import { chatTitle, short, startSession } from './lib/chat.js'
 
   let messages = $state([])
   let sessions = $state([])
@@ -32,29 +35,13 @@
       if (!models.includes(model)) model = models[0] ?? ''
       let last = 0
       try { last = +localStorage.chatSession || 0 } catch {}
-      open(sessions.some((c) => c.id === last) ? last : (sessions[0]?.id ?? 0))
+      open(startSession(sessions, last))
     })
     .catch((e) => (error = e.message))
 
   // history: a side column on desktop, a drawer from the left on phones
   let drawer
   let find = $state('')
-  const DAY = 864e5
-  const shown = $derived(sessions.filter((c) => c.title.toLowerCase().includes(find.trim().toLowerCase())))
-  const groups = $derived.by(() => {
-    const today = new Date().setHours(0, 0, 0, 0)
-    const label = (at) => {
-      const d = (today - new Date(at)) / DAY
-      return d <= 0 ? 'Hari ini' : d <= 1 ? 'Kemarin' : d <= 7 ? '7 hari terakhir' : d <= 30 ? '30 hari terakhir' : 'Lebih lama'
-    }
-    const out = []
-    for (const c of shown) {
-      const l = label(c.updated_at)
-      if (out.at(-1)?.label !== l) out.push({ label: l, items: [] })
-      out.at(-1).items.push(c)
-    }
-    return out
-  })
   function choose(id) {
     drawer?.close()
     if (id !== current || !id) open(id)
@@ -103,27 +90,6 @@
     sessions = sessions.filter((c) => c.id !== current)
     open(0)
   }
-  // model switcher: a pill in the composer opening a popover (light dismiss + Esc come with popover)
-  let menu, pill
-  function pick(m) {
-    model = m
-    menu.hidePopover()
-    try { localStorage.chatModel = model } catch {}
-  }
-  function place(e) {
-    if (e.newState !== 'open') return
-    // right edge on the pill's, kept 8px inside the screen on both sides
-    const r = pill.getBoundingClientRect()
-    menu.style.left = `${Math.max(8, Math.min(r.right, innerWidth - 8) - menu.offsetWidth)}px`
-    menu.style.bottom = `${innerHeight - r.top + 8}px`
-  }
-  const raw = (m) => m.slice(m.indexOf(':') + 1).replace(/^.*\//, '')
-  // "9router:cc/claude-haiku-4-5-20251001" -> "Haiku 4.5"; anything else keeps its own name
-  const short = (m) => {
-    const name = m.slice(m.indexOf(':') + 1).replace(/^.*\//, '').replace(/^claude-/, '').replace(/-\d{8}$/, '')
-    const [word, ...ver] = name.split('-')
-    return ver.length && ver.every((v) => /^\d+$/.test(v)) ? word[0].toUpperCase() + word.slice(1) + ' ' + ver.join('.') : name
-  }
 
   // replies use light markdown: keep the text, turn **bold** into <b>
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
@@ -131,38 +97,18 @@
   const keydown = (e) => e.key === 'Enter' && !e.shiftKey && !e.isComposing && send(e)
 </script>
 
-{#snippet history()}
-  <button class="new" disabled={busy} onclick={() => choose(0)}><Icon name="compose" /> Chat baru</button>
-  {#if sessions.length > 5}
-    <label class="find">
-      <Icon name="search" size={16} />
-      <input type="search" bind:value={find} placeholder="Cari chat" aria-label="Cari chat" />
-    </label>
-  {/if}
-  <nav aria-label="Riwayat chat">
-    {#each groups as g (g.label)}
-      <h2>{g.label}</h2>
-      {#each g.items as c (c.id)}
-        <button class="item" class:on={c.id === current} aria-current={c.id === current ? 'page' : undefined} disabled={busy} onclick={() => choose(c.id)}>{c.title}</button>
-      {/each}
-    {:else}
-      <p class="muted none">{find ? 'Tidak ada chat yang cocok.' : 'Belum ada chat.'}</p>
-    {/each}
-  </nav>
-{/snippet}
-
 <div class="chat">
-<aside class="side">{@render history()}</aside>
+<aside class="side"><ChatHistory {sessions} {current} {busy} bind:find onchoose={choose} /></aside>
 <dialog class="drawer" bind:this={drawer} onclick={(e) => e.target === drawer && drawer.close()}>
   <div class="drawer-head">
     <strong>Riwayat chat</strong>
     <button class="icon" aria-label="Tutup" onclick={() => drawer.close()}><Icon name="left" /></button>
   </div>
-  {@render history()}
+  <ChatHistory {sessions} {current} {busy} bind:find onchoose={choose} />
 </dialog>
 
 <div class="talk">
-<PageHead title={sessions.find((c) => c.id === current)?.title ?? 'Asisten'}>
+<PageHead title={chatTitle(sessions, current)}>
   <button class="icon only-phone" aria-label="Riwayat chat" onclick={() => drawer.showModal()}><Icon name="panel" /></button>
   <button class="icon" aria-label="Chat baru" disabled={busy} onclick={() => choose(0)}><Icon name="compose" /></button>
 </PageHead>
@@ -200,19 +146,7 @@
 <form class="ask" onsubmit={send}>
   <textarea bind:value={text} onkeydown={keydown} rows="1" placeholder="Tulis pertanyaan…" aria-label="Pertanyaan" maxlength="4000"></textarea>
   {#if models.length > 1}
-    <button type="button" class="pill" bind:this={pill} popovertarget="models" disabled={busy} aria-label="Model: {short(model)}">
-      <Icon name="layers" size={16} />{short(model)}
-    </button>
-    <div class="menu" id="models" popover bind:this={menu} ontoggle={place} role="menu" aria-label="Pilih model">
-      {#each models as m (m)}
-        <button type="button" role="menuitemradio" aria-checked={m === model} class:on={m === model} onclick={() => pick(m)}>
-          <Icon name="layers" size={16} />
-          <b>{short(m)}</b>
-          <span>{raw(m)}</span>
-          {#if m === model}<Icon name="check" size={18} />{/if}
-        </button>
-      {/each}
-    </div>
+    <ModelPill {models} bind:model disabled={busy} />
   {/if}
   <button class="primary" disabled={busy || !text.trim()} aria-label="Kirim"><Icon name="send" /></button>
 </form>
@@ -260,11 +194,6 @@
     .talk :global(.act .only-phone) {
       display: none;
     }
-    /* the column sits on the page background, so fills step up to surface */
-    .side .find,
-    .side .item.on {
-      background: var(--surface);
-    }
   }
   .drawer {
     border: 0;
@@ -307,84 +236,6 @@
     justify-content: space-between;
     padding: 0 4px 8px 10px;
     font-size: 15px;
-  }
-  .new,
-  .item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 40px;
-    padding: 8px 10px;
-    border: 0;
-    border-radius: 10px;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: 14px;
-    text-align: left;
-  }
-  .new {
-    font-weight: 600;
-    margin-bottom: 4px;
-  }
-  .item {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-  }
-  .item.on {
-    background: var(--bg);
-    color: var(--text);
-    font-weight: 600;
-  }
-  @media (hover: hover) and (min-width: 900px) {
-    .side .new:hover:not(:disabled),
-    .side .item:hover:not(:disabled, .on) {
-      background: var(--surface);
-    }
-  }
-  @media (hover: hover) {
-    .new:hover:not(:disabled),
-    .item:hover:not(:disabled, .on) {
-      background: var(--bg);
-      color: var(--text);
-    }
-  }
-  .find {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 6px;
-    padding: 0 10px;
-    border-radius: 10px;
-    background: var(--bg);
-    color: var(--muted);
-  }
-  .find input {
-    flex: 1;
-    min-width: 0;
-    padding: 9px 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: 14px;
-    outline: none;
-  }
-  .find:focus-within {
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-  nav h2 {
-    margin: 14px 10px 4px;
-    color: var(--muted);
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .none {
-    padding: 8px 10px;
   }
   .clear {
     border: 0;
@@ -548,92 +399,8 @@
   .ask textarea {
     grid-column: 1 / -1;
   }
-  .ask .pill {
-    grid-column: 2;
-    justify-self: end;
-    display: flex;
-    gap: 6px;
-    width: auto;
-    padding: 0 14px 0 12px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: 14px;
-  }
-  .ask .pill :global(svg) {
-    color: var(--muted);
-  }
   .ask .primary {
     grid-column: 3;
-  }
-  /* popover in the top layer, placed above the pill by place() */
-  .menu {
-    position: fixed;
-    inset: auto;
-    margin: 0;
-    width: min(340px, calc(100vw - 16px));
-    padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 16px 40px rgb(0 0 0 / 0.28);
-  }
-  .menu:popover-open {
-    transition:
-      opacity 160ms var(--ease-out),
-      translate 160ms var(--ease-out);
-  }
-  @starting-style {
-    .menu:popover-open {
-      opacity: 0;
-      translate: 0 6px;
-    }
-  }
-  .ask .menu button {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    width: 100%;
-    min-height: 44px;
-    padding: 10px 12px;
-    border: 0;
-    border-radius: 12px;
-    height: auto;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: 15px;
-    text-align: left;
-  }
-  .ask .menu button > :global(svg) {
-    align-self: center;
-    color: var(--muted);
-  }
-  .menu button > :global(svg:last-child) {
-    color: var(--accent);
-  }
-  .menu b {
-    font-weight: 600;
-  }
-  .menu span {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-size: 13px;
-  }
-  .menu .on {
-    background: var(--bg);
-  }
-  @media (hover: hover) {
-    .menu button:hover:not(.on) {
-      background: var(--bg);
-    }
   }
   textarea {
     min-height: 40px;

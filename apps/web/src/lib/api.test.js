@@ -34,6 +34,11 @@ describe('api', () => {
     expect(err).not.toBeInstanceOf(AuthError)
   })
 
+  test('error in a 200 body still throws (slow Hermes reply committed early)', async () => {
+    respond(200, { error: 'hermes: timeout' })
+    await expect(api('/chat', { method: 'POST', body: { text: 'hi' } })).rejects.toThrow('hermes: timeout')
+  })
+
   test('204 returns null', async () => {
     respond(204)
     expect(await api('/x', { method: 'DELETE' })).toBeNull()
