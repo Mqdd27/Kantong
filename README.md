@@ -202,5 +202,4 @@ docker compose start
 ## Limitasi
 
 - Kantong tidak dapat akses langsung ke rekening ataupun asset, sehingga ada kemungkinan untuk asset tidak terupdate (jika ada bunga, biaya admin, dll).
-- Aplikasi Kantong masih support hanya 1 akun saja. Lihat [#10](https://github.com/Mqdd27/Kantong/issues/10) untuk rencana dukungan multi-user.
 - Fitur Eksport Excel mengabaikan filter — hasil ekspor tidak sesuai transaksi yang sedang difilter di UI.
