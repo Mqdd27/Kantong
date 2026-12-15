@@ -11,7 +11,7 @@ from email.utils import parseaddr
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load_env, log, load_skipped, remember_fetched, api, WIB
+from common import load_env, log, load_skipped, remember_fetched, remember_refunds, is_refund, api, WIB
 
 ALLOW = {"noreply@jago.com", "no-reply@stockbit.com", "noreply@krom.id", "bca@bca.co.id",
          "pasporbca@klikbca.com", "no-reply@bibit.id", "alerts@seabank.co.id"}
@@ -111,6 +111,8 @@ def main():
                     "subject": str(msg.get("Subject", "")), "header_date": str(msg.get("Date", "")),
                     "body": text[:MAX_BODY],
                 }
+                if is_refund(found[mid]["subject"], text):
+                    found[mid]["refund"] = True  # post.py forces in / Refund
         try:
             m.logout()
         except Exception:
@@ -145,6 +147,7 @@ def main():
         done(False)
 
     remember_fetched([c["message_id"] for c in todo])
+    remember_refunds([c["message_id"] for c in todo if c.get("refund")])
     log(f"FETCH {len(todo)} unknown email(s) -> waking agent")
     try:
         st, pf = api(env, "GET", "/api/assets")

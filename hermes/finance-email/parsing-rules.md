@@ -65,6 +65,8 @@ Planned defaults (from user spec, not from emails):
 - Email says refund / pengembalian dana / dana dikembalikan / reversal (e.g. SeaBank subject `Successful Refund`, "Refund from: Shopee"):
   money comes BACK -> type in / Refund, merchant = who refunded (e.g. "Shopee"), account = receiving bank, note "Refund".
   This beats any merchant rule in `data.rules` (a "Shopee" -> out rule is for purchases, not refunds). Never record it as out.
+  occurred_at = the refund time in the body (e.g. "on 14 Des 2026 19:16 WIB"), header Date only as fallback.
+  fetch.py marks these `"refund": true` and post.py forces in / Refund for them.
 
 ## Foreign currency (any sender)
 - Card/online charge in another currency (Claude/Anthropic, OpenAI, Apple, Google, etc. in USD; forex pocket spend in SGD/JPY/CNY/KRW...):

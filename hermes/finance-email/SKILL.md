@@ -24,7 +24,7 @@ Scripts live in `${HERMES_SKILL_DIR}/scripts/` (Python stdlib only).
    IMAP read-only (`select readonly=True`, `BODY.PEEK[]`) on INBOX + Junk, `SINCE` 3 days; keeps only allowlisted senders, including the original sender of manual `Fwd:` forwards from `FINANCE_FWD_FROM`; drops Message-IDs in `skipped.json`; asks `POST /api/source-refs/check`; keeps only `unknown`.
    Its last stdout line is JSON: `{"wakeAgent": false}` when nothing is new (cron then skips the LLM and sends nothing), otherwise `{"wakeAgent": true, "data": {"emails": [...], "rules": [...], "categories": [...]}}`.
 2. **Parse (you, only when woken)** — for each email in `data.emails`, apply `parsing-rules.md`.
-   - Refund emails -> always in / Refund (parsing-rules.md "Refund"), even when the merchant matches a rule.
+   - Refund emails (fetch marks them `"refund": true`) -> always in / Refund (parsing-rules.md "Refund"), even when the merchant matches a rule. post.py enforces this anyway.
    - Merchant matches a rule in `data.rules` (case-insensitive *contains*) -> use that rule's `type` and `category`, `confidence` = 1.0. Check the real field names in the rules payload.
    - `category` must be a valid name for the `type` in `data.categories`.
    - A top-up or transfer into an e-wallet or investment cash account (DANA, OVO, ShopeePay, GoPay, RDN) is a `transfer` with `to_account` set to that asset, never an `out` expense. A note such as "Top up" must not decide the category.

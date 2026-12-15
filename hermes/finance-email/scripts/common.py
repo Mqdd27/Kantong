@@ -1,5 +1,5 @@
 """Shared helpers for the finance-email skill (stdlib only). No secrets are stored here."""
-import json, os, urllib.request, urllib.error
+import json, os, re, urllib.request, urllib.error
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -10,6 +10,7 @@ HOME = _here.parents[3] if _here.parents[2].name == "skills" else Path(os.enviro
 STATE_DIR = HOME / "finance-email"
 SKIPPED = STATE_DIR / "skipped.json"
 PENDING = STATE_DIR / "pending.json"
+REFUNDS = STATE_DIR / "refunds.json"
 LOG = STATE_DIR / "finance-email.log"
 WIB = timezone(timedelta(hours=7))
 SKIP_TTL_DAYS = 7
@@ -66,6 +67,25 @@ def remember_fetched(ids):
     now = datetime.now(WIB).isoformat(timespec="seconds")
     d.update({i: now for i in ids})
     save_skipped(d, PENDING)
+
+
+# Subject: any refund word. Body: only phrases that state a refund happened, so a footer about refund policy
+# in a purchase email doesn't flip it.
+REFUND_SUBJ = re.compile(r"refund|pengembalian|reversal", re.I)
+REFUND_BODY = re.compile(r"your refund of|refund from|refund amount|pengembalian dana|dana (telah |sudah )?dikembalikan", re.I)
+
+
+def is_refund(subject, body):
+    """Refund emails are money coming back: post.py forces them to in / Refund whatever the model or a
+    merchant rule (e.g. Shopee -> out) said. Issue #34."""
+    return bool(REFUND_SUBJ.search(subject or "") or REFUND_BODY.search(body or ""))
+
+
+def remember_refunds(ids):
+    d = load_skipped(REFUNDS)
+    now = datetime.now(WIB).isoformat(timespec="seconds")
+    d.update({i: now for i in ids})
+    save_skipped(d, REFUNDS)
 
 
 def fetched(message_id):

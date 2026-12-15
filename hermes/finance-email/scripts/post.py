@@ -11,7 +11,7 @@ import sys, os, json
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import load_env, log, load_skipped, save_skipped, fetched, api, WIB
+from common import load_env, log, load_skipped, save_skipped, fetched, api, WIB, REFUNDS
 
 REQ = ("occurred_at", "type", "category", "source_ref")
 ORDER_REQ = ("asset", "side", "amount", "status", "order_ref", "source_ref")
@@ -41,10 +41,15 @@ def main():
         save_skipped(sk)
         log(f"POST skipped {len(skip)} non-transaction email(s)")
 
+    refunds = load_skipped(REFUNDS)
     review, results = [], []
     for t in payload.get("transactions", []):
         t = dict(t)
         t["source"] = "email"
+        if t.get("source_ref") in refunds and (t.get("type"), t.get("category")) != ("in", "Refund"):
+            log(f"POST {t['source_ref']}: refund email, {t.get('type')}/{t.get('category')} -> in/Refund")
+            t.update(type="in", category="Refund")
+            t.pop("to_account", None)
         try:
             t["currency"] = (t.get("currency") or "IDR").upper()
             if t["currency"] == "IDR":
