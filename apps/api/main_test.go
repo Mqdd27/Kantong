@@ -286,6 +286,25 @@ func TestFXBadURL(t *testing.T) {
 	}
 }
 
+func TestFXMissCached(t *testing.T) {
+	a, _ := newTestApp(t)
+	hits := 0
+	fx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		w.Write([]byte(`{"rates":{}}`))
+	}))
+	defer fx.Close()
+	a.cfg.fxURL, a.cfg.cryptoURL = fx.URL, fx.URL
+	for range 3 {
+		if _, err := a.idrRate(context.Background(), "ZZZ", ""); err == nil {
+			t.Fatal("want error for unknown currency")
+		}
+	}
+	if hits != 2 { // one fx call + one crypto fallback, then cached
+		t.Errorf("hits = %d, want 2", hits)
+	}
+}
+
 func TestBudgetRecurringSearch(t *testing.T) {
 	srv := newTestServer(t)
 	month := time.Now().In(wib).Format("2006-01")

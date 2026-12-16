@@ -6,13 +6,10 @@
   import Home from './Home.svelte'
   import TxList from './TxList.svelte'
   import Review from './Review.svelte'
-  import Assets from './Assets.svelte'
   import Budget from './Budget.svelte'
   import Rules from './Rules.svelte'
   import Calendar from './Calendar.svelte'
   import TxSheet from './TxSheet.svelte'
-  import Chat from './Chat.svelte'
-  import Devices from './Devices.svelte'
   import { api } from './lib/api.js'
 
   // "#/tx?cat=Makan": route is the part before "?", the rest are page params
@@ -98,7 +95,7 @@
     {:else if route === '/review'}
       <Review {open} />
     {:else if route === '/assets'}
-      <Assets />
+      {#await import('./Assets.svelte') then { default: Assets }}<Assets />{/await}
     {:else if route === '/budget'}
       <Budget />
     {:else if route === '/analytics'}
@@ -108,9 +105,9 @@
     {:else if route === '/rules'}
       <Rules />
     {:else if route === '/devices'}
-      <Devices />
+      {#await import('./Devices.svelte') then { default: Devices }}<Devices />{/await}
     {:else if route === '/chat' && s.chat}
-      <Chat />
+      {#await import('./Chat.svelte') then { default: Chat }}<Chat />{/await}
     {:else}
       <Home {open} />
     {/if}

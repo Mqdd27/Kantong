@@ -21,10 +21,29 @@ func normCurrency(c string) (string, bool) {
 	return c, currencyRe.MatchString(c)
 }
 
-// idrRate returns how many IDR one unit of cur was worth on date (YYYY-MM-DD).
+type fxMiss struct {
+	at  time.Time
+	err error
+}
+
+// idrRate is lookupRate with failures remembered for 15 minutes, so a currency with no rate
+// (or a rate API outage) doesn't cost an outbound request on every /assets call.
+func (a *app) idrRate(ctx context.Context, cur, date string) (float64, error) {
+	key := cur + " " + date
+	if v, ok := a.fxMisses.Load(key); ok && time.Since(v.(fxMiss).at) < 15*time.Minute {
+		return 0, v.(fxMiss).err
+	}
+	r, err := a.lookupRate(ctx, cur, date)
+	if err != nil && ctx.Err() == nil { // a cancelled request says nothing about the rate API
+		a.fxMisses.Store(key, fxMiss{time.Now(), err})
+	}
+	return r, err
+}
+
+// lookupRate returns how many IDR one unit of cur was worth on date (YYYY-MM-DD).
 // Rates come from frankfurter.dev (ECB data) and are cached per requested date.
 // ponytail: ECB has no weekend rates; frankfurter returns the previous business day, which is fine here.
-func (a *app) idrRate(ctx context.Context, cur, date string) (float64, error) {
+func (a *app) lookupRate(ctx context.Context, cur, date string) (float64, error) {
 	if cur == "IDR" {
 		return 1, nil
 	}

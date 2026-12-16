@@ -3,14 +3,11 @@
   "private": true,
   "packageManager": "npm@11.19.0",
   "workspaces": [
-    "apps/*"
+    "apps/web"
   ],
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "test": "turbo run test"
-  },
-  "devDependencies": {
-    "turbo": "^2.11.10"
+    "dev": "trap 'kill 0' EXIT; npm run dev -w web & cd apps/api && go run .",
+    "build": "npm run build -w web && cd apps/api && go build -o kantong .",
+    "test": "npm run build -w web && npm test -w web && cd apps/api && go test ./..."
   }
 }

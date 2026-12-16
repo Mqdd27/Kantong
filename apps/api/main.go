@@ -17,6 +17,7 @@ import (
 	"os/signal"
 	"path"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -40,11 +41,12 @@ type config struct {
 }
 
 type app struct {
-	cfg     config
-	db      *sql.DB
-	hub     *hub
-	ownerID int64 // first user; API_TOKEN calls act as this user
-	logins  limiter
+	cfg      config
+	db       *sql.DB
+	hub      *hub
+	ownerID  int64 // first user; API_TOKEN calls act as this user
+	logins   limiter
+	fxMisses sync.Map // "cur date" -> fxMiss
 }
 
 func main() {

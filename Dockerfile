@@ -2,7 +2,6 @@ FROM node:24-alpine AS web
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY apps/web/package.json apps/web/
-COPY apps/api/package.json apps/api/
 # cache mounts keep npm downloads and Go's compile cache between deploys (modernc sqlite takes minutes cold)
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY apps/web/ apps/web/

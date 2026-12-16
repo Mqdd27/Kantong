@@ -118,7 +118,7 @@ export async function load(force = false) {
   }
 }
 
-export async function loadCategories() {
+async function loadCategories() {
   try {
     s.categories = await api('/categories')
   } catch (e) {
@@ -186,7 +186,7 @@ export function setMonth(m) {
 }
 
 let receiptTimer
-export function showReceipt(text) {
+function showReceipt(text) {
   s.receipt = text
   clearTimeout(receiptTimer)
   receiptTimer = setTimeout(() => (s.receipt = ''), 10000)
@@ -220,13 +220,13 @@ export function connect() {
   es.addEventListener('transaction.created', (e) => upsert(JSON.parse(e.data)))
   es.addEventListener('transaction.updated', (e) => upsert(JSON.parse(e.data)))
   es.addEventListener('transaction.deleted', (e) => remove(JSON.parse(e.data).id))
-  es.addEventListener('assets.changed', loadAssets)
+  es.addEventListener('assets.changed', assetsSoon)
   es.addEventListener('budget.changed', budgetSoon)
   es.addEventListener('categories.changed', loadCategories)
   es.addEventListener('receipt.done', (e) => { const d = JSON.parse(e.data); showReceipt(d.reply || `✗ ${d.error}`) })
   es.addEventListener('transactions.changed', () => load()) // a kantong bersama and its transactions were deleted
   // asset balances follow transactions on their account, so refresh them too once loaded
-  const txChanged = () => { budgetSoon(); if (s.portfolio.assets.length) loadAssets() }
+  const txChanged = () => { budgetSoon(); if (s.portfolio.assets.length) assetsSoon() }
   for (const ev of ['transaction.created', 'transaction.updated', 'transaction.deleted']) es.addEventListener(ev, txChanged)
   es.onerror = () => {
     // iOS drops the stream when the app is backgrounded: reconnect and refetch.
@@ -242,9 +242,9 @@ export function connect() {
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && s.authed) {
-      load()
+      load() // refetch anyway: a suspended stream can still read as open
       loadAssets()
-      connect()
+      if (es?.readyState !== EventSource.OPEN) connect() // a live stream needs no teardown
     }
   })
 }
@@ -342,9 +342,8 @@ export const fmtCur = (amount, currency = 'IDR') => mask(
 
 export async function loadAssets() {
   try {
-    s.portfolio = await api('/assets') // also records today's snapshot
-    s.history = await api('/assets/history')
-    s.shared = await api('/shared')
+    s.portfolio = await api('/assets') // also records today's snapshot, so history comes after it
+    ;[s.history, s.shared] = await Promise.all([api('/assets/history'), api('/shared')])
   } catch (e) {
     fail(e)
   }
@@ -374,8 +373,13 @@ const budgetSoon = () => {
   clearTimeout(budgetTimer)
   budgetTimer = setTimeout(loadBudget, 300) // coalesce bursts of SSE events
 }
+let assetsTimer
+const assetsSoon = () => {
+  clearTimeout(assetsTimer)
+  assetsTimer = setTimeout(loadAssets, 300)
+}
 
-export async function loadBudget() {
+async function loadBudget() {
   const month = s.month
   try {
     const [b, rec] = await Promise.all([api(`/budget?month=${month}`), api('/recurring')])

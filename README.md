@@ -115,11 +115,11 @@ Perubahan `.env` baru terpakai setelah `docker compose up -d --force-recreate`.
 
 ### Dev
 
-Monorepo [Turborepo](https://turborepo.com): `apps/api` (Go, embed `apps/api/web/dist`) dan `apps/web` (Svelte PWA, build ke `apps/api/web/dist`).
+Monorepo npm workspaces: `apps/api` (Go, embed `apps/api/web/dist`) dan `apps/web` (Svelte PWA, build ke `apps/api/web/dist`).
 
 ```sh
 npm ci
-npm run build                                # turbo: web lalu api → apps/api/kantong
+npm run build                                # web lalu api → apps/api/kantong
 npm test                                     # go test + vitest web (setelah web build)
 npm test --workspace web                     # vitest saja (apps/web/src/lib/*.test.js)
 set -a; . ./.env; set +a
