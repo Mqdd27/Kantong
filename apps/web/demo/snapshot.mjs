@@ -119,10 +119,10 @@ for (const a of [
 
 // net-worth history: one point per day, a steady climb with a little noise
 // rates come from frankfurter / gold-api: retry so a network blip doesn't record a Rp0 asset
-let totalNow
+let totalNow, investedShare
 for (let i = 0; ; i++) {
   const p = await req('/assets')
-  if (!p.missing_rates.length) { totalNow = p.total_idr; break }
+  if (!p.missing_rates.length) { totalNow = p.total_idr; investedShare = p.invested_idr / p.total_idr; break }
   if (i === 4) throw new Error('missing rates: ' + p.missing_rates)
   await new Promise((r) => setTimeout(r, 3000))
 }
@@ -130,9 +130,9 @@ const rows = []
 for (let i = 180; i >= 1; i--) {
   const d = new Date(Date.parse(today) - i * 864e5).toISOString().slice(0, 10)
   const total = Math.round(totalNow * (1 - i * 0.0011) + (rnd() - 0.5) * 400000)
-  rows.push(`('${d}', ${total}, ${Math.round(total * 0.93)})`)
+  rows.push(`(1, '${d}', ${total}, ${Math.round(total * investedShare)})`) // user 1: the APP_USER account
 }
-execFileSync('sqlite3', [db, `INSERT OR REPLACE INTO asset_snapshots (date, total_idr, invested_idr) VALUES ${rows.join(',')};`])
+execFileSync('sqlite3', [db, `INSERT OR REPLACE INTO asset_snapshots (user_id, date, total_idr, invested_idr) VALUES ${rows.join(',')};`])
 
 // ---- capture ----
 const data = { base: month0, routes: {} }
