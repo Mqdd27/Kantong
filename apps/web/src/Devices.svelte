@@ -40,7 +40,8 @@
   }
 
   // app notifications (Web Push) for this device; public/share-sw.js shows them
-  const canPush = typeof window === 'object' && 'PushManager' in window && 'serviceWorker' in navigator
+  // the GitHub Pages demo has no service worker, so serviceWorker.ready would never resolve
+  const canPush = import.meta.env.MODE !== 'demo' && typeof window === 'object' && 'PushManager' in window && 'serviceWorker' in navigator
   let pushOn = $state(false)
   let pushMsg = $state('')
   if (canPush) navigator.serviceWorker.getRegistration().then(async (reg) => {
