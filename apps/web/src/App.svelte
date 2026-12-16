@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte'
-  import { s, load, connect, logout } from './lib/store.svelte.js'
+  import { s, load, connect, logout, showReceipt } from './lib/store.svelte.js'
   import Icon from './Icon.svelte'
   import Login from './Login.svelte'
   import Home from './Home.svelte'
@@ -37,7 +37,7 @@
   })
 
   // a photo shared from Android lands here via public/share-sw.js
-  let receipt = $state('')
+  // Hermes records it in the background; the result comes back as the receipt.done SSE event (store.svelte.js)
   async function sharedReceipt() {
     history.replaceState(null, '', '/' + location.hash)
     const cache = await caches.open('share')
@@ -46,15 +46,14 @@
     await cache.delete('/shared-receipt')
     const form = new FormData()
     form.append('image', await res.blob(), 'struk')
-    receipt = 'Membaca struk…'
+    showReceipt('Mengirim struk…')
     try {
       const r = await fetch('/api/receipt', { method: 'POST', body: form })
       const data = await r.json().catch(() => null)
-      receipt = r.ok ? data.reply : `✗ ${data?.error || 'HTTP ' + r.status}`
+      showReceipt(r.ok ? data.reply : `✗ ${data?.error || 'HTTP ' + r.status}`)
     } catch (e) {
-      receipt = `✗ ${e.message}`
+      showReceipt(`✗ ${e.message}`)
     }
-    setTimeout(() => (receipt = ''), 10000)
   }
 
   // which tab lights up for routes that live under another one
@@ -143,7 +142,7 @@
 {/if}
 
 {#if s.error}<div class="toast" role="alert">{s.error}</div>
-{:else if receipt}<div class="toast note" role="status">{receipt}</div>{/if}
+{:else if s.receipt}<div class="toast note" role="status">{s.receipt}</div>{/if}
 
 <style>
   main {
