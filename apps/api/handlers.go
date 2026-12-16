@@ -228,8 +228,14 @@ func (a *app) checkTx(ctx context.Context, uid int64, t *Tx) map[string]any {
 		return badTx(msg)
 	}
 	if !a.categoryExists(uid, t.Category, t.Type) {
-		cats, _ := a.categories(uid)
-		return map[string]any{"error": fmt.Sprintf("unknown category %q for type %q", t.Category, t.Type), "valid": cats}
+		all, _ := a.categories(uid)
+		valid := []string{}
+		for _, c := range all {
+			if c.Type == t.Type {
+				valid = append(valid, c.Name)
+			}
+		}
+		return map[string]any{"error": fmt.Sprintf("category %q is not a %q category; send one of valid (when changing type, send category with it)", t.Category, t.Type), "valid": valid}
 	}
 	if t.SourceRef != nil && *t.SourceRef == "" {
 		t.SourceRef = nil

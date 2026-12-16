@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -656,6 +657,28 @@ func TestEmailTransferWithoutDestinationNeedsReview(t *testing.T) {
 	flagged := post("<e@bank>", "")
 	if code := call(t, srv, "PATCH", "/api/transactions/"+strconv.FormatInt(flagged.ID, 10), `{"needs_review":false}`, &tx); code != 200 || tx.NeedsReview {
 		t.Fatalf("approve: %d %+v", code, tx)
+	}
+}
+
+// Issue #35: changing only the type keeps the old category; the 400 must name it and list the new type's categories.
+func TestPatchTypeKeepsOldCategory(t *testing.T) {
+	srv := newTestServer(t)
+	var tx Tx
+	call(t, srv, "POST", "/api/transactions", `{"amount":100000,"type":"out","category":"Lainnya","account":"SeaBank","source":"manual"}`, &tx)
+	path := "/api/transactions/" + strconv.FormatInt(tx.ID, 10)
+
+	var e struct {
+		Error string   `json:"error"`
+		Valid []string `json:"valid"`
+	}
+	if code := call(t, srv, "PATCH", path, `{"type":"transfer","to_account":"Cash"}`, &e); code != 400 {
+		t.Fatalf("type-only PATCH: status %d, want 400", code)
+	}
+	if !strings.Contains(e.Error, `"Lainnya"`) || !strings.Contains(e.Error, `"transfer"`) || !slices.Contains(e.Valid, "Transfer") || slices.Contains(e.Valid, "Lainnya") {
+		t.Fatalf("error must name the category and list only transfer categories: %+v", e)
+	}
+	if code := call(t, srv, "PATCH", path, `{"type":"transfer","category":"Transfer","to_account":"Cash"}`, &tx); code != 200 || tx.Type != "transfer" {
+		t.Fatalf("type + category PATCH: %d %+v", code, tx)
 	}
 }
 
