@@ -12,6 +12,6 @@ apps/api/web/dist/*
 .DS_Store
 
 # design-tool working files (impeccable)
-apps/web/PRODUCT.md
-apps/web/DESIGN.md
-apps/web/.impeccable/
+PRODUCT.md
+DESIGN.md
+.impeccable/
