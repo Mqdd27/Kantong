@@ -192,6 +192,22 @@ export function showReceipt(text) {
   receiptTimer = setTimeout(() => (s.receipt = ''), 10000)
 }
 
+// receipt photo → Hermes records it in the background (shared from Android, or picked in TxSheet);
+// the result comes back as the receipt.done SSE event and a push notification
+export async function sendReceipt(blob) {
+  if (import.meta.env.MODE === 'demo') return showReceipt('Demo: struk tidak dikirim ke Hermes.')
+  const form = new FormData()
+  form.append('image', blob, 'struk')
+  showReceipt('Mengirim struk…')
+  try {
+    const r = await fetch('/api/receipt', { method: 'POST', body: form })
+    const data = await r.json().catch(() => null)
+    showReceipt(r.ok ? data.reply : `✗ ${data?.error || 'HTTP ' + r.status}`)
+  } catch (e) {
+    showReceipt(`✗ ${e.message}`)
+  }
+}
+
 // ---- realtime ----
 let es, retry
 export function connect() {

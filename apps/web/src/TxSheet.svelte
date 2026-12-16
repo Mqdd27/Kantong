@@ -1,7 +1,8 @@
 <script>
   import { onMount } from 'svelte'
   import { api } from './lib/api.js'
-  import { s, fmtNum, fmtIDR, CURRENCIES, jakartaLocal, createTx, updateTx, deleteTx, addRule, loadAssets, act, addCategory } from './lib/store.svelte.js'
+  import { s, fmtNum, fmtIDR, CURRENCIES, jakartaLocal, createTx, updateTx, deleteTx, addRule, loadAssets, act, addCategory, sendReceipt } from './lib/store.svelte.js'
+  import Icon from './Icon.svelte'
 
   /** tx = undefined → add, otherwise edit */
   let { tx, onclose } = $props()
@@ -153,6 +154,17 @@
   <form onsubmit={save}>
     <h2>{tx ? 'Edit transaksi' : 'Tambah transaksi'}</h2>
 
+    {#if !tx && s.chat}
+      <!-- same flow as sharing a photo from Android: Hermes records it, the sheet can close right away -->
+      <label class="scan">
+        <span class="avatar sm chip"><Icon name="receipt" size={18} /></span>
+        <span class="txt"><b>Foto struk</b><span>Hermes yang mencatat untukmu</span></span>
+        <Icon name="right" size={18} />
+        <input type="file" accept="image/*" onchange={(e) => { const f = e.currentTarget.files[0]; if (f) { dialog.close(); sendReceipt(f) } }} />
+      </label>
+      <p class="or" aria-hidden="true">atau isi manual</p>
+    {/if}
+
     <div class="types seg">
       {#each [['out', 'Keluar'], ['in', 'Masuk'], ['transfer', 'Transfer']] as [v, label]}
         <button type="button" aria-pressed={type === v} onclick={() => (type = v)}>{label}</button>
@@ -261,6 +273,60 @@
 </dialog>
 
 <style>
+  .scan {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.15s ease-out;
+  }
+  .scan:hover {
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  }
+  .scan:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .chip {
+    color: var(--surface);
+    background: var(--accent);
+  }
+  .scan input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .scan .txt {
+    flex: 1;
+    display: grid;
+    gap: 1px;
+    font-size: 14px;
+  }
+  .scan .txt span {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .or {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .or::before,
+  .or::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--line);
+  }
   .newcat {
     display: grid;
     grid-template-columns: 1fr auto auto;
