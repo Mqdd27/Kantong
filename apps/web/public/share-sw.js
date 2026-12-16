@@ -8,3 +8,16 @@ self.addEventListener('fetch', (e) => {
     return Response.redirect('/?receipt', 303)
   })())
 })
+
+// Web Push (Akun & perangkat → Notifikasi aplikasi): e.g. "Transaksi tercatat" once Hermes has recorded a shared receipt.
+self.addEventListener('push', (e) => {
+  const d = e.data?.json() ?? {}
+  e.waitUntil(self.registration.showNotification(d.title || 'Kantong', { body: d.body, icon: '/icon-192.png', badge: '/favicon.png' }))
+})
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close()
+  e.waitUntil((async () => {
+    const [win] = await clients.matchAll({ type: 'window', includeUncontrolled: true })
+    return win ? win.focus() : clients.openWindow('/#/tx')
+  })())
+})

@@ -2,6 +2,7 @@
   import { loadSessions, endSession, revokeOthers, logout, deviceName, deviceIcon, fmtShort, loadMe, saveTelegram, changePassword } from './lib/store.svelte.js'
   import PageHead from './PageHead.svelte'
   import Icon from './Icon.svelte'
+  import { api } from './lib/api.js'
 
   let list = $state(null)
   const load = async () => (list = await loadSessions())
@@ -34,6 +35,41 @@
       botToken = chatId = ''
     } catch (err) {
       tgError = err.message
+    }
+    busy = false
+  }
+
+  // app notifications (Web Push) for this device; public/share-sw.js shows them
+  const canPush = typeof window === 'object' && 'PushManager' in window && 'serviceWorker' in navigator
+  let pushOn = $state(false)
+  let pushMsg = $state('')
+  if (canPush) navigator.serviceWorker.getRegistration().then(async (reg) => {
+    const sub = await reg?.pushManager.getSubscription()
+    pushOn = !!sub && Notification.permission === 'granted'
+    if (pushOn) api('/push', { method: 'POST', body: sub.toJSON() }).catch(() => {}) // re-register if the server dropped it
+  })
+  async function togglePush() {
+    busy = true
+    pushMsg = ''
+    try {
+      const reg = await navigator.serviceWorker.ready
+      const old = await reg.pushManager.getSubscription()
+      if (old) {
+        await api('/push', { method: 'DELETE', body: { endpoint: old.endpoint } })
+        await old.unsubscribe()
+      }
+      if (pushOn) {
+        pushOn = false
+      } else if ((await Notification.requestPermission()) !== 'granted') {
+        pushMsg = 'Izin notifikasi ditolak. Izinkan lewat pengaturan situs di Chrome, lalu coba lagi.'
+      } else {
+        const { key } = await api('/push')
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+        await api('/push', { method: 'POST', body: sub.toJSON() })
+        pushOn = true
+      }
+    } catch (err) {
+      pushMsg = err.message
     }
     busy = false
   }
@@ -134,6 +170,20 @@
       </div>
       {#if tgError}<p class="err" role="alert">{tgError}</p>{/if}
     {/if}
+  </section>
+{/if}
+
+{#if canPush}
+  <h2 class="sec">Notifikasi aplikasi</h2>
+  <section class="card list">
+    <div class="row">
+      <span class="main">
+        <b>{pushOn ? 'Aktif di perangkat ini' : 'Mati di perangkat ini'}</b>
+        <span class="muted">Muncul saat struk yang di-share sudah tercatat, walau app sedang ditutup</span>
+      </span>
+      <button class={pushOn ? 'danger' : 'primary'} disabled={busy} onclick={togglePush}>{pushOn ? 'Matikan' : 'Aktifkan'}</button>
+    </div>
+    {#if pushMsg}<p class="err" role="alert">{pushMsg}</p>{/if}
   </section>
 {/if}
 

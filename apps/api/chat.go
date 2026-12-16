@@ -424,6 +424,13 @@ func (a *app) postReceipt(w http.ResponseWriter, r *http.Request) {
 			ev, msg = map[string]string{"error": "Hermes gagal membaca struk, coba kirim lagi."}, "✗ Struk gagal dibaca Hermes, coba kirim lagi."
 		}
 		a.hub.publish(uid, "receipt.done", ev)
+		title := "Transaksi tercatat"
+		if err != nil {
+			title, reply = "Struk gagal dicatat", ev["error"]
+		} else if !strings.HasPrefix(reply, "✓") {
+			title = "Struk perlu dicek" // Hermes asked something or guessed: open the app
+		}
+		a.push(uid, title, reply)
 		if token, chat := a.telegramFor(uid); token != "" && chat != "" {
 			if err := a.sendTelegram(token, chat, msg); err != nil {
 				slog.Warn("telegram", "user", uid, "err", err)
