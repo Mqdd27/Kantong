@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -410,13 +411,31 @@ func (a *app) postReceipt(w http.ResponseWriter, r *http.Request) {
 	if ms := chatModels(a.cfg.chatModels); len(ms) > 0 {
 		model = ms[0] // same default as chat; it must read images
 	}
-	w, reply, err := hermesWait(w, func() (string, error) {
-		return a.hermesComplete(r, fmt.Sprintf(chatPrompt, time.Now().In(wib).Format("2006-01-02 15:04 (Monday)")), nil, user, model)
-	})
-	if err != nil {
-		slog.Error("receipt", "err", err)
-		writeErr(w, http.StatusBadGateway, "Hermes gagal membaca struk, coba lagi.")
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"reply": reply})
+	// Hermes takes a while: answer now and record in the background, so closing the app
+	// (Android kills a backgrounded PWA) doesn't cancel it. The result arrives over SSE and Telegram.
+	uid := userID(r)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
+	go func() {
+		defer cancel()
+		reply, err := a.hermesComplete(r.WithContext(ctx), fmt.Sprintf(chatPrompt, time.Now().In(wib).Format("2006-01-02 15:04 (Monday)")), nil, user, model)
+		ev, msg := map[string]string{"reply": reply}, "Struk: "+reply
+		if err != nil {
+			slog.Error("receipt", "err", err)
+			ev, msg = map[string]string{"error": "Hermes gagal membaca struk, coba kirim lagi."}, "✗ Struk gagal dibaca Hermes, coba kirim lagi."
+		}
+		a.hub.publish(uid, "receipt.done", ev)
+		title := "Transaksi tercatat"
+		if err != nil {
+			title, reply = "Struk gagal dicatat", ev["error"]
+		} else if !strings.HasPrefix(reply, "✓") {
+			title = "Struk perlu dicek" // Hermes asked something or guessed: open the app
+		}
+		a.push(uid, title, reply)
+		if token, chat := a.telegramFor(uid); token != "" && chat != "" {
+			if err := a.sendTelegram(token, chat, msg); err != nil {
+				slog.Warn("telegram", "user", uid, "err", err)
+			}
+		}
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]string{"reply": "Struk diterima, Hermes sedang mencatat. Hasilnya muncul di sini dan di Telegram."})
 }

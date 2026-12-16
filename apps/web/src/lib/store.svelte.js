@@ -55,6 +55,7 @@ export const s = $state({
   authed: true,
   live: false,
   error: '',
+  receipt: '', // status of a receipt shared from Android (App.svelte)
   portfolio: { assets: [], total_idr: 0, pending_orders: [], missing_rates: [] },
   history: [],
   shared: [], // kantong bersama the account belongs to, with members (GET /api/shared)
@@ -184,6 +185,29 @@ export function setMonth(m) {
   load()
 }
 
+let receiptTimer
+export function showReceipt(text) {
+  s.receipt = text
+  clearTimeout(receiptTimer)
+  receiptTimer = setTimeout(() => (s.receipt = ''), 10000)
+}
+
+// receipt photo → Hermes records it in the background (shared from Android, or picked in TxSheet);
+// the result comes back as the receipt.done SSE event and a push notification
+export async function sendReceipt(blob) {
+  if (import.meta.env.MODE === 'demo') return showReceipt('Demo: struk tidak dikirim ke Hermes.')
+  const form = new FormData()
+  form.append('image', blob, 'struk')
+  showReceipt('Mengirim struk…')
+  try {
+    const r = await fetch('/api/receipt', { method: 'POST', body: form })
+    const data = await r.json().catch(() => null)
+    showReceipt(r.ok ? data.reply : `✗ ${data?.error || 'HTTP ' + r.status}`)
+  } catch (e) {
+    showReceipt(`✗ ${e.message}`)
+  }
+}
+
 // ---- realtime ----
 let es, retry
 export function connect() {
@@ -199,6 +223,7 @@ export function connect() {
   es.addEventListener('assets.changed', loadAssets)
   es.addEventListener('budget.changed', budgetSoon)
   es.addEventListener('categories.changed', loadCategories)
+  es.addEventListener('receipt.done', (e) => { const d = JSON.parse(e.data); showReceipt(d.reply || `✗ ${d.error}`) })
   es.addEventListener('transactions.changed', () => load()) // a kantong bersama and its transactions were deleted
   // asset balances follow transactions on their account, so refresh them too once loaded
   const txChanged = () => { budgetSoon(); if (s.portfolio.assets.length) loadAssets() }

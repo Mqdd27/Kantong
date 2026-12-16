@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChatOffByDefault(t *testing.T) {
@@ -241,10 +244,28 @@ func TestReceiptViaHermes(t *testing.T) {
 	if code, _ := post([]byte("hello, not an image")); code != 400 {
 		t.Fatalf("text upload = %d, want 400", code)
 	}
+	// subscribe first: the result arrives as an SSE event after the 202
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	sc := bufio.NewScanner(res.Body)
+	sc.Scan() // ": connected"
+
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
-	code, out := post(png)
-	if code != 200 || !strings.HasPrefix(out["reply"], "✓ Keluar") {
-		t.Fatalf("receipt = %d %v", code, out)
+	if code, out := post(png); code != 202 || out["reply"] == "" {
+		t.Fatalf("receipt = %d %v, want 202 right away", code, out)
+	}
+	for sc.Scan() && sc.Text() != "event: receipt.done" {
+	}
+	sc.Scan()
+	if !strings.Contains(sc.Text(), `"reply":"✓ Keluar`) {
+		t.Fatalf("receipt.done data: %q", sc.Text())
 	}
 	parts := seen[0]["messages"].([]any)[1].(map[string]any)["content"].([]any)
 	url := parts[1].(map[string]any)["image_url"].(map[string]any)["url"].(string)

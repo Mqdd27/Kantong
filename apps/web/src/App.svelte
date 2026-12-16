@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte'
-  import { s, load, connect, logout } from './lib/store.svelte.js'
+  import { s, load, connect, logout, sendReceipt } from './lib/store.svelte.js'
   import Icon from './Icon.svelte'
   import Login from './Login.svelte'
   import Home from './Home.svelte'
@@ -37,24 +37,13 @@
   })
 
   // a photo shared from Android lands here via public/share-sw.js
-  let receipt = $state('')
   async function sharedReceipt() {
     history.replaceState(null, '', '/' + location.hash)
     const cache = await caches.open('share')
     const res = await cache.match('/shared-receipt')
     if (!res) return
     await cache.delete('/shared-receipt')
-    const form = new FormData()
-    form.append('image', await res.blob(), 'struk')
-    receipt = 'Membaca struk…'
-    try {
-      const r = await fetch('/api/receipt', { method: 'POST', body: form })
-      const data = await r.json().catch(() => null)
-      receipt = r.ok ? data.reply : `✗ ${data?.error || 'HTTP ' + r.status}`
-    } catch (e) {
-      receipt = `✗ ${e.message}`
-    }
-    setTimeout(() => (receipt = ''), 10000)
+    sendReceipt(await res.blob())
   }
 
   // which tab lights up for routes that live under another one
@@ -143,7 +132,7 @@
 {/if}
 
 {#if s.error}<div class="toast" role="alert">{s.error}</div>
-{:else if receipt}<div class="toast note" role="status">{receipt}</div>{/if}
+{:else if s.receipt}<div class="toast note" role="status">{s.receipt}</div>{/if}
 
 <style>
   main {
