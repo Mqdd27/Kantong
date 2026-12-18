@@ -81,6 +81,7 @@ func (a *app) sendTelegram(token, chat, text string) error {
 
 type me struct {
 	Username string `json:"username"`
+	Version  string `json:"version"` // the server's build
 	Telegram struct {
 		Connected bool   `json:"connected"`
 		ChatID    string `json:"chat_id"`
@@ -107,6 +108,7 @@ func (a *app) getMe(w http.ResponseWriter, r *http.Request) {
 		m.Telegram.ChatID, m.Telegram.FromEnv = a.cfg.tgChat, true
 	}
 	m.Telegram.Connected = m.Telegram.ChatID != ""
+	m.Version = version
 	writeJSON(w, http.StatusOK, m)
 }
 

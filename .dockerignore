@@ -1,4 +1,8 @@
 .git
+# only what the version stage needs to name the commit
+!.git/HEAD
+!.git/refs
+!.git/packed-refs
 *.db
 *.db-*
 .env

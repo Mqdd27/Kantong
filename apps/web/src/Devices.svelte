@@ -20,6 +20,7 @@
     busy = false
   }
   const seen = (x) => fmtShort.format(new Date(x.last_seen))
+  const appVersion = import.meta.env.VITE_VERSION || 'dev' // this page's build; me.version is the server's
 
   let me = $state(null)
   loadMe().then((m) => (me = m))
@@ -224,6 +225,11 @@
   {/each}
 </section>
 
+<p class="muted version">
+  Kantong versi {appVersion}
+  {#if me?.version && me.version !== appVersion}<br />server {me.version}: tutup dan buka lagi aplikasinya untuk update{/if}
+</p>
+
 <style>
   .muted {
     color: var(--muted);
@@ -264,6 +270,10 @@
     width: 100%;
     margin-top: 8px;
     justify-content: center;
+  }
+  .version {
+    margin: 24px 0 8px;
+    text-align: center;
   }
   .note {
     margin: 6px 4px 0;

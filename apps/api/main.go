@@ -41,6 +41,9 @@ type config struct {
 	dailyRecap                                                                             string // DAILY_RECAP: "HH:MM" WIB for the Telegram recap, "off" to disable
 }
 
+// version is set at build time (Dockerfile: -X main.version="<commit> <date>").
+var version = "dev"
+
 type app struct {
 	cfg      config
 	db       *sql.DB
