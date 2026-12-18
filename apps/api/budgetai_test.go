@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBudgetSuggestOffIs404(t *testing.T) {
@@ -83,7 +85,7 @@ func TestBudgetSuggestViaHermes(t *testing.T) {
 		"- 2026-10: masuk Rp5.000.000, keluar Rp1.800.000",
 		"Perkiraan return investasi per bulan (kupon/bunga/imbal hasil, sebelum pajak): Rp60.000 dari aset senilai Rp12.000.000",
 		"Total utang (kartu kredit, paylater, pinjaman): Rp2.000.000",
-		"- Makan: rata-rata Rp600.000, tagihan rutin Rp0, budget Rp2.000.000",
+		"- Makan: rata-rata Rp1.800.000, tagihan rutin Rp0, budget Rp2.000.000", // 1 month with data, not divided by 3
 		"- Tagihan: rata-rata Rp0, tagihan rutin Rp54.000, budget tanpa batas",
 	} {
 		if !strings.Contains(summary, w) {
@@ -119,5 +121,52 @@ func TestBudgetSuggestUnreadableReply(t *testing.T) {
 	var e struct{ Error string }
 	if code := call(t, srv, "POST", "/api/budget/suggest", `{"month":"2026-11"}`, &e); code != 502 || !strings.Contains(e.Error, "tidak bisa dibaca") {
 		t.Fatalf("unreadable reply = %d %+v, want 502", code, e)
+	}
+}
+
+// A new account: one full month (November) and a running December. Averages use the months with
+// data, December's spending is projected to a full month, and income far below spending is flagged.
+func TestBudgetAIRunningMonth(t *testing.T) {
+	a, srv := newTestApp(t)
+	for _, c := range []string{
+		`{"occurred_at":"2026-11-10T10:00:00+07:00","amount":1500000,"type":"out","category":"Makan","source":"manual"}`,
+		`{"occurred_at":"2026-12-05T10:00:00+07:00","amount":900000,"type":"out","category":"Makan","source":"manual"}`,
+		`{"occurred_at":"2026-12-06T10:00:00+07:00","amount":200000,"type":"in","category":"Gaji","source":"manual"}`,
+	} {
+		if code := call(t, srv, "POST", "/api/transactions", c, nil); code != 201 {
+			t.Fatalf("seed: %d", code)
+		}
+	}
+	ctx := context.Background()
+	dec18 := time.Date(2026, 12, 18, 12, 0, 0, 0, wib)
+
+	// budgeting December on the 18th: Sep-Nov plus December projected (900k * 31/18 = 1.55 jt)
+	d, err := a.budgetAIData(ctx, a.ownerID, "2026-12", dec18)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := budgetAISummary(d)
+	for _, w := range []string{
+		"Riwayat 2026-09 sampai 2026-12 (4 bulan, berisi data: 2)",
+		"- 2026-12: masuk Rp200.000, keluar Rp1.550.000, investasi Rp0 (berjalan, 18 dari 31 hari",
+		"Rata-rata per bulan berisi data: masuk Rp100.000, keluar Rp1.525.000",
+		"- Makan: rata-rata Rp1.525.000",
+		"PERHATIAN: perkiraan pemasukan per bulan (Rp100.000) jauh di bawah pengeluaran rata-rata (Rp1.525.000)",
+	} {
+		if !strings.Contains(s, w) {
+			t.Errorf("summary lacks %q\n%s", w, s)
+		}
+	}
+
+	// budgeting January: December is already in the history, still projected
+	d, _ = a.budgetAIData(ctx, a.ownerID, "2027-01", dec18)
+	if s := budgetAISummary(d); !strings.Contains(s, "Riwayat 2026-10 sampai 2026-12 (3 bulan") || !strings.Contains(s, "keluar Rp1.550.000, investasi Rp0 (berjalan") {
+		t.Errorf("January summary:\n%s", s)
+	}
+
+	// too early in the month to project: December is left out
+	d, _ = a.budgetAIData(ctx, a.ownerID, "2026-12", time.Date(2026, 12, 3, 12, 0, 0, 0, wib))
+	if s := budgetAISummary(d); !strings.Contains(s, "Riwayat 2026-09 sampai 2026-11 (3 bulan, berisi data: 1)") || strings.Contains(s, "berjalan") {
+		t.Errorf("early December summary:\n%s", s)
 	}
 }
