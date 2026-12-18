@@ -75,11 +75,6 @@
     font-size: 14px;
     margin-bottom: 12px;
   }
-  .remember input {
-    width: 18px;
-    height: 18px;
-    margin: 0;
-  }
   article {
     margin-bottom: 12px;
   }

@@ -356,11 +356,6 @@
     color: var(--text);
     font-size: 14px;
   }
-  .check input {
-    width: 20px;
-    height: 20px;
-    margin: 0;
-  }
   .hint {
     margin-top: -6px;
     font-size: 12px;

@@ -342,13 +342,6 @@
     border-bottom: 1px solid var(--line);
     font-size: 14px;
   }
-  .pline input {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    padding: 0;
-  }
   .pline.total {
     font-weight: 600;
   }

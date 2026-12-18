@@ -158,11 +158,6 @@
     color: var(--text);
     font-size: 14px;
   }
-  .check input {
-    width: 20px;
-    height: 20px;
-    margin: 0;
-  }
   .check small {
     color: var(--muted);
   }
