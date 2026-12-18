@@ -122,7 +122,7 @@
       {:else}
         <span class="btns">
           {#if s.chat && !proposal}
-            <button onclick={askAI} disabled={aiBusy}><Icon name="sparkle" size={16} />{aiBusy ? 'AI menghitung…' : 'AI Budgeting'}</button>
+            <button onclick={askAI} disabled={aiBusy}><Icon name="sparkle" size={16} />{aiBusy ? 'Menghitung…' : 'AI Budgeting'}</button>
           {/if}
           <button onclick={startEdit}>Atur budget</button>
         </span>
