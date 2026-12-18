@@ -14,14 +14,14 @@ import (
 	"time"
 )
 
-// "Atur dengan AI" on the Budget page. Like the Analytics insight, the server builds the
+// "AI Budgeting" on the Budget page. Like the Analytics insight, the server builds the
 // numbers itself (income, spending per category, recurring bills, investment returns, debts),
 // Hermes only answers with a JSON proposal, and nothing is saved here: the page shows it next
 // to the current limits and the user accepts, edits, or dismisses it.
 
 const budgetAIMonths = 3 // spending history: the full months before the one being budgeted
 
-const budgetAIPrompt = `Pesan ini dari tombol "Atur dengan AI" di halaman Budget web app Kantong (money manager milik pemilikmu), bukan dari Telegram.
+const budgetAIPrompt = `Pesan ini dari tombol "AI Budgeting" di halaman Budget web app Kantong (money manager milik pemilikmu), bukan dari Telegram.
 Tugasmu: susun usulan budget bulanan (total dan per kategori pengeluaran) dari ringkasan angka di bawah: pemasukan, pengeluaran per kategori beberapa bulan terakhir, tagihan dan pemasukan rutin, perkiraan return investasi, dan utang.
 Pedoman:
 - Total budget tidak melebihi perkiraan pemasukan per bulan (pemasukan rata-rata + pemasukan rutin + return investasi), dan sisakan ruang untuk menabung/investasi; kalau ada utang, sisakan juga untuk mencicilnya.

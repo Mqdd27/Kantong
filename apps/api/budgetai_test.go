@@ -72,7 +72,7 @@ func TestBudgetSuggestViaHermes(t *testing.T) {
 	msgs := seen[0]["messages"].([]any)
 	system := msgs[0].(map[string]any)["content"].(string)
 	summary := msgs[1].(map[string]any)["content"].(string)
-	for _, w := range []string{"Atur dengan AI", "Aturan keamanan", "JSON"} {
+	for _, w := range []string{"AI Budgeting", "Aturan keamanan", "JSON"} {
 		if !strings.Contains(system, w) {
 			t.Errorf("system prompt lacks %q", w)
 		}

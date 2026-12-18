@@ -49,7 +49,7 @@
     aiNotes = null
   }
 
-  // "Atur dengan AI": Hermes proposes limits from income, spending, bills, returns and debts.
+  // "AI Budgeting": Hermes proposes limits from income, spending, bills, returns and debts.
   // The proposal is shown next to the current limits; the user picks which lines to accept
   // (Terima saves them, Ubah dulu puts them in the edit form) or dismisses it. Nothing changes otherwise.
   let aiBusy = $state(false)
@@ -122,7 +122,7 @@
       {:else}
         <span class="btns">
           {#if s.chat && !proposal}
-            <button onclick={askAI} disabled={aiBusy}><Icon name="sparkle" size={16} />{aiBusy ? 'AI menghitung…' : 'Atur dengan AI'}</button>
+            <button onclick={askAI} disabled={aiBusy}><Icon name="sparkle" size={16} />{aiBusy ? 'AI menghitung…' : 'AI Budgeting'}</button>
           {/if}
           <button onclick={startEdit}>Atur budget</button>
         </span>
