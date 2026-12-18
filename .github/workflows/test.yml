@@ -18,5 +18,9 @@ jobs:
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
+      # Fails only on vulnerabilities reachable from our code; imported-but-unreached ones are listed but do not fail.
+      - name: govulncheck
+        working-directory: apps/api
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: npm ci
       - run: npm test
