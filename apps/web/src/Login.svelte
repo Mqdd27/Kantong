@@ -1,5 +1,6 @@
 <script>
   import { login } from './lib/store.svelte.js'
+  import { reveal } from './lib/motion.js'
   import { AuthError } from './lib/api.js'
 
   let username = $state('')
@@ -27,7 +28,7 @@
   <label for="pw" class="sr-only">Password</label>
   <input id="pw" type="password" bind:value={password} placeholder="Password" autocomplete="current-password" required />
   <button class="primary" disabled={busy}>Masuk</button>
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if error}<p class="err" role="alert" transition:reveal>{error}</p>{/if}
 </form>
 
 <style>

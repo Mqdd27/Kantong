@@ -7,7 +7,7 @@
   import ChatHistory from './ChatHistory.svelte'
   import ModelPill from './ModelPill.svelte'
   import { chatTitle, short, startSession } from './lib/chat.js'
-  import { pop, shut, cancel } from './lib/motion.js'
+  import { pop, shut, cancel, rise, reveal } from './lib/motion.js'
 
   let messages = $state([])
   let sessions = $state([])
@@ -91,9 +91,14 @@
       const r = await api('/chat').catch(() => null)
       if (!r?.sessions || r.sessions.some((c) => c.id === current)) return
     }
+    // the conversation fades away first, then its history entry folds up and the empty chat rises in
+    leaving = true
+    await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200))
     sessions = sessions.filter((c) => c.id !== current)
-    open(0)
+    await open(0)
+    leaving = false
   }
+  let leaving = $state(false)
 
   // replies use light markdown: keep the text, turn **bold** into <b>
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
@@ -119,14 +124,14 @@
 
 <p class="muted intro">Dijawab oleh Hermes{#if model}{' '}pakai <b>{short(model)}</b>{/if}.</p>
 
-<section class="log" aria-live="polite">
+<section class="log" class:leaving aria-live="polite">
   {#each messages as m (m.id)}
     <div class="msg {m.role}" in:pop={live.has(m.id)}>
       <p>{@html rich(m.text)}</p>
       {#if m.created_at}<time>{fmtTime.format(new Date(m.created_at))}{#if m.model}{' · '}{short(m.model)}{/if}</time>{/if}
     </div>
   {:else}
-    <div class="hello card">
+    <div class="hello card" in:rise>
       <span class="avatar" style:--hue="var(--h-teal)"><Icon name="chat" /></span>
       <p>Tanya apa saja soal keuanganmu. Contoh:</p>
       {#each ['Bulan ini paling boros di mana?', 'Sisa budget makan masih aman?', 'Berapa total asetku sekarang?'] as q}
@@ -143,7 +148,7 @@
       </p>
     </div>
   {/if}
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if error}<p class="err" role="alert" transition:reveal>{error}</p>{/if}
   <div bind:this={end}></div>
 </section>
 
@@ -272,6 +277,13 @@
     display: grid;
     gap: 10px;
     padding-bottom: 12px;
+    transition:
+      opacity var(--t-exit) var(--ease-in),
+      translate var(--t-exit) var(--ease-in);
+  }
+  .log.leaving {
+    opacity: 0;
+    translate: 0 8px;
   }
   .msg {
     max-width: 85%;

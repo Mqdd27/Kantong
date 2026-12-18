@@ -1,7 +1,7 @@
 <script>
   import { api } from './lib/api.js'
   import { slide } from 'svelte/transition'
-  import { rise } from './lib/motion.js'
+  import { rise, reveal } from './lib/motion.js'
   import { s, act, editRule, renameCategory, deleteCategory, addCategory } from './lib/store.svelte.js'
   import { catLook } from './lib/look.js'
   import PageHead from './PageHead.svelte'
@@ -76,7 +76,7 @@
     <div class="row" in:rise out:slide={{ duration: 200 }}>
       <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
       {#if renaming === c.id}
-        <form class="rename" onsubmit={(e) => (e.preventDefault(), saveRename(c))}>
+        <form class="rename" in:rise onsubmit={(e) => (e.preventDefault(), saveRename(c))}>
           <input
             bind:value={nameDraft}
             maxlength="30"
@@ -99,7 +99,7 @@
         <button onclick={() => ((removing = c.id), (renaming = null), (renameErr = ''))}>Hapus</button>
       {/if}
     </div>
-    {#if (renaming === c.id || removing === c.id) && renameErr}<p class="rename-err" id="rename-err" role="alert">{renameErr}</p>{/if}
+    {#if (renaming === c.id || removing === c.id) && renameErr}<p class="rename-err" id="rename-err" role="alert" transition:reveal>{renameErr}</p>{/if}
   {:else}
     <p class="empty">Belum ada. Kategori bawaan tidak bisa diubah; tambahkan sendiri di bawah.</p>
   {/each}
@@ -120,7 +120,7 @@
     </select>
     <button class="primary" disabled={!newName.trim() || renameBusy}>Tambah</button>
   </form>
-  {#if addErr}<p class="rename-err" id="add-err" role="alert">{addErr}</p>{/if}
+  {#if addErr}<p class="rename-err" id="add-err" role="alert" transition:reveal>{addErr}</p>{/if}
 </section>
 <h2 class="sec">Aturan</h2>
 
@@ -134,7 +134,7 @@
     <button onclick={() => del(r.id)}>Hapus</button>
   </div>
   {#if editing === r.id}
-    <div class="chips">
+    <div class="chips" transition:reveal>
       {#each s.categories.filter((c) => c.type === r.type) as c}
         <button class:current={c.name === r.category} onclick={() => setCategory(r, c.name)}>{c.name}</button>
       {/each}

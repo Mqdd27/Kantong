@@ -53,7 +53,8 @@
 </section>
 
 <section class="card">
-<div class="grid">
+{#key s.month}
+<div class="grid" in:rise>
   {#each WEEK as w}<span class="wd">{w}</span>{/each}
   {#each { length: lead } as _}<span></span>{/each}
   {#each days as d (d.date)}
@@ -73,6 +74,7 @@
     </button>
   {/each}
 </div>
+{/key}
 <p class="legend"><span class="sw"></span>makin gelap = makin besar pengeluaran · <i class="inc"></i> ada pemasukan · ~ tagihan berulang · Investasi tidak dihitung</p>
 </section>
 

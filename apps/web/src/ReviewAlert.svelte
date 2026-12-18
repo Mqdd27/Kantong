@@ -1,12 +1,13 @@
 <script>
   import { s } from './lib/store.svelte.js'
+  import { reveal } from './lib/motion.js'
   import Icon from './Icon.svelte'
 
   const n = $derived(s.txs.filter((t) => t.needs_review).length)
 </script>
 
 {#if n}
-  <a class="alert" href="#/review">
+  <a class="alert" href="#/review" transition:reveal>
     <span class="avatar sm" style:--hue="var(--warn)"><Icon name="inbox" size={18} /></span>
     <span class="txt"><b>{n} transaksi perlu direview</b><span>Belum dihitung ke saldo aset</span></span>
     <Icon name="right" size={18} />

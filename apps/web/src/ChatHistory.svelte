@@ -1,6 +1,7 @@
 <script>
   import Icon from './Icon.svelte'
   import { groupChats } from './lib/chat.js'
+  import { reveal } from './lib/motion.js'
 
   // find is bindable so the side column and the phone drawer share one search
   let { sessions, current, busy, onchoose, find = $bindable('') } = $props()
@@ -18,7 +19,7 @@
   {#each groups as g (g.label)}
     <h2>{g.label}</h2>
     {#each g.items as c (c.id)}
-      <button class="item" class:on={c.id === current} aria-current={c.id === current ? 'page' : undefined} disabled={busy} onclick={() => onchoose(c.id)}>{c.title}</button>
+      <button transition:reveal class="item" class:on={c.id === current} aria-current={c.id === current ? 'page' : undefined} disabled={busy} onclick={() => onchoose(c.id)}>{c.title}</button>
     {/each}
   {:else}
     <p class="muted none">{find ? 'Tidak ada chat yang cocok.' : 'Belum ada chat.'}</p>

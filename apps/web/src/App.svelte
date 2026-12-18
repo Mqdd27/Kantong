@@ -11,7 +11,7 @@
   import Calendar from './Calendar.svelte'
   import TxSheet from './TxSheet.svelte'
   import { api } from './lib/api.js'
-  import { fade } from 'svelte/transition'
+  import { lift } from './lib/motion.js'
 
   // "#/tx?cat=Makan": route is the part before "?", the rest are page params
   let hash = $state(location.hash.slice(1))
@@ -129,8 +129,8 @@
   {/if}
 {/if}
 
-{#if s.error}<div class="toast" role="alert" out:fade={{ duration: 150 }}>{s.error}</div>
-{:else if s.receipt}<div class="toast note" role="status" out:fade={{ duration: 150 }}>{s.receipt}</div>{/if}
+{#if s.error}<div class="toast" role="alert" out:lift>{s.error}</div>
+{:else if s.receipt}<div class="toast note" role="status" out:lift>{s.receipt}</div>{/if}
 
 <style>
   main {

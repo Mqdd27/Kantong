@@ -9,7 +9,7 @@
   import RecurringSheet from './RecurringSheet.svelte'
   import { flip } from 'svelte/animate'
   import { slide } from 'svelte/transition'
-  import { rise } from './lib/motion.js'
+  import { rise, reveal } from './lib/motion.js'
 
   const fmtDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' })
   const dshort = (d) => fmtDate.format(new Date(d + 'T00:00:00Z'))
@@ -128,7 +128,7 @@
         </span>
       {/if}
     </div>
-    {#if aiErr}<p class="hint err" role="alert">{aiErr}</p>{/if}
+    {#if aiErr}<p class="hint err" role="alert" transition:reveal>{aiErr}</p>{/if}
 
     {#if proposal && !editing}
       <section class="card proposal" in:rise out:slide={{ duration: 200 }}>
@@ -164,7 +164,7 @@
     {/if}
 
     {#if editing}
-      <section class="card">
+      <section class="card" in:rise>
         {#if aiNotes}
           <div class="ai">
             <b>Usulan AI</b> · ubah angkanya kalau kurang cocok, lalu Simpan.
@@ -192,7 +192,7 @@
         {/each}
       </section>
     {:else}
-      <section class="card">
+      <section class="card" in:rise>
         <ul class="cats">
           {#each rows.filter((r) => r.limit || r.spent) as r, i (r.category)}
             {@const p = r.limit ? (r.spent / r.limit) * 100 : 0}

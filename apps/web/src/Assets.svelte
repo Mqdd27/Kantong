@@ -1,6 +1,6 @@
 <script>
   import { onMount } from 'svelte'
-  import { shut, cancel, tick, rise } from './lib/motion.js'
+  import { shut, cancel, tick, rise, reveal } from './lib/motion.js'
   import PerfChart from './PerfChart.svelte'
   import TxRow from './TxRow.svelte'
   import PageHead from './PageHead.svelte'
@@ -293,7 +293,7 @@
       </div>
     {/if}
     {#if tab === 'history'}
-      <section class="hist">
+      <section class="hist" in:rise>
         <h2>{edit.name}</h2>
         <p class="muted small">Transaksi yang pakai akun “{edit.name}”, termasuk transfer masuk dan penyesuaian saldo.</p>
         {#if !act}
@@ -315,7 +315,7 @@
         <div class="actions"><button type="button" onclick={() => shut(dialog)}>Tutup</button></div>
       </section>
     {:else if tab === 'shared'}
-      <section class="hist shared">
+      <section class="hist shared" in:rise>
         <h2>{edit.name}</h2>
         {#if !edit.shared_id}
           <p class="muted small">Jadikan kantong bersama supaya orang lain bisa ikut mencatat dan melihat saldonya. Semua anggota bisa mengubah transaksi dan saldo; saldonya masuk sekali ke total tiap anggota.</p>
@@ -367,7 +367,7 @@
         {/if}
       </section>
     {:else}
-    <form onsubmit={save}>
+    <form onsubmit={save} in:rise>
       <h2>{edit.id ? 'Edit aset' : 'Tambah aset'}</h2>
       <label>Nama <input bind:value={f.name} required placeholder="mis. Jago Pocket SGD, Stockbit, ORI027" /></label>
       <div class="two">
@@ -375,40 +375,40 @@
           <select bind:value={f.kind} onchange={() => { if (f.kind === 'gold' && f.currency === 'IDR') f.currency = 'XAU' }}>{#each Object.entries(KINDS) as [k, v]}<option value={k}>{v}</option>{/each}</select>
         </label>
         {#if f.kind === 'crypto'}
-          <label>Koin
+          <label in:reveal>Koin
             <input bind:value={f.currency} list="coins" required maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="mis. BTC, Cardano"
               onchange={() => (f.currency = coinSymbol(f.currency))} />
             <datalist id="coins">{#each COINS as [sym, name]}<option value={sym}>{name}</option>{/each}</datalist>
           </label>
         {:else}
-          <label>Mata uang
+          <label in:reveal>Mata uang
             <select bind:value={f.currency}>{#each CURRENCIES as c}<option value={c}>{c === 'XAU' ? 'Emas (gram)' : c}</option>{/each}</select>
           </label>
         {/if}
       </div>
       {#if f.kind === 'gold' && f.currency !== 'XAU'}
-        <small class="hint">Pilih mata uang <b>Emas (gram)</b> lalu isi jumlah gram, biar nilainya ikut harga emas harian.</small>
+        <small class="hint" in:reveal>Pilih mata uang <b>Emas (gram)</b> lalu isi jumlah gram, biar nilainya ikut harga emas harian.</small>
       {/if}
       {#if f.kind === 'crypto' && !CURRENCIES.includes(f.currency.toUpperCase())}
-        <small class="hint">Beli/jual = transaksi Transfer dari/ke akun ini; saldo koinnya ikut berubah dan nilainya ikut harga Indodax.</small>
+        <small class="hint" in:reveal>Beli/jual = transaksi Transfer dari/ke akun ini; saldo koinnya ikut berubah dan nilainya ikut harga Indodax.</small>
       {/if}
       <label>{f.currency === 'XAU' ? 'Jumlah (gram)' : f.kind === 'crypto' && f.currency !== 'IDR' ? `Jumlah koin (${f.currency || 'koin'})` : DEBT.has(f.kind) ? `Sisa utang (${f.currency})` : `Nilai sekarang (${f.currency})`}
         <input type="number" inputmode="decimal" step="any" bind:value={f.balance} required />
       </label>
       {#if DEBT.has(f.kind)}
-        <label>Tanggal jatuh tempo (1–31), opsional
+        <label in:reveal>Tanggal jatuh tempo (1–31), opsional
           <input type="number" inputmode="numeric" min="1" max="31" bind:value={f.due_day} placeholder="mis. 5" />
         </label>
         <small class="hint">Isi jumlah yang masih harus dibayar. Belanja dengan akun “{f.name || 'nama ini'}” menambah utang; bayar tagihan = transaksi Transfer dari rekening ke akun ini. Cicilan rutin: buat transaksi berulang jenis Transfer ke akun ini di Budget. Bunga/denda: update sisa utang sesuai tagihan, selisihnya masuk Review.</small>
       {:else}
-      <label>Modal / total disetor ({idrModal(f) ? 'IDR' : f.currency}), opsional
+      <label in:reveal>Modal / total disetor ({idrModal(f) ? 'IDR' : f.currency}), opsional
         <input type="number" inputmode="decimal" step="any" bind:value={f.invested} />
       </label>
       {/if}
       {#if DEBT.has(f.kind)}
         <!-- no modal, return or savings goal for debts -->
       {:else if BONDS.has(f.kind)}
-        <div class="two">
+        <div class="two" in:reveal>
           <label>Return (% per tahun)
             <input type="number" inputmode="decimal" step="any" bind:value={f.return_pct} placeholder="mis. 6,25" />
           </label>
@@ -432,12 +432,12 @@
       {:else}
         {#if RETURNS.has(f.kind)}
           {#if f.kind === 'bank'}
-            <label>Bunga (% per tahun), opsional
+            <label in:reveal>Bunga (% per tahun), opsional
               <input type="number" inputmode="decimal" step="any" bind:value={f.return_pct} placeholder="mis. 3" />
             </label>
             <small class="hint">Dihitung dari nilai sekarang, dipotong pajak bunga 20%.</small>
           {:else}
-            <label>Proyeksi return (% per tahun), opsional
+            <label in:reveal>Proyeksi return (% per tahun), opsional
               <input type="number" inputmode="decimal" step="any" bind:value={f.return_pct} placeholder="mis. 4,5 untuk RDPU" />
             </label>
           {/if}

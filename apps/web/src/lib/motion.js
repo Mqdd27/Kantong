@@ -1,3 +1,5 @@
+import { slide } from 'svelte/transition'
+
 // Svelte transitions shared across pages. Svelte runs them as CSS animations,
 // and only when the element is added after its list or block first renders.
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false }
@@ -63,3 +65,33 @@ export function shut(dialog) {
 
 /** Esc closes a sheet natively at once; route it through the exit instead */
 export const cancel = (e) => (e.preventDefault(), shut(e.currentTarget))
+
+/** a field, message or panel that opens inside a form or card: it makes its own room (slide + fade) */
+export function reveal(node) {
+  if (still.matches) return { duration: 120, css: (t) => `opacity:${t}` }
+  return slide(node, { duration: 200, easing: out })
+}
+
+/** a toast leaving: lifts back toward the top edge it dropped from, faster than it arrived */
+export function lift(node) {
+  return {
+    duration: still.matches ? 120 : 180,
+    easing: (t) => t * t * t,
+    css: (t, u) => `opacity:${t}` + (still.matches ? '' : `;translate:0 ${-u * 12}px`),
+  }
+}
+
+/** an icon button whose icon changes meaning (eye/eye-off, sun/moon): the new icon turns in */
+export function turn(node) {
+  return {
+    duration: still.matches ? 120 : 240,
+    easing: out,
+    css: (t) => `opacity:${t}` + (still.matches ? '' : `;rotate:${(1 - t) * -90}deg;scale:${0.6 + 0.4 * t}`),
+  }
+}
+
+/** runs a change that repaints the whole page (theme) as a crossfade where the browser can */
+export function crossfade(change) {
+  if (still.matches || !document.startViewTransition) return change()
+  document.startViewTransition(change)
+}
