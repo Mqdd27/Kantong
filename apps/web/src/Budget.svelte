@@ -7,6 +7,9 @@
   import { catLook } from './lib/look.js'
   import BudgetCard from './BudgetCard.svelte'
   import RecurringSheet from './RecurringSheet.svelte'
+  import { flip } from 'svelte/animate'
+  import { slide } from 'svelte/transition'
+  import { rise, reveal } from './lib/motion.js'
 
   const fmtDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' })
   const dshort = (d) => fmtDate.format(new Date(d + 'T00:00:00Z'))
@@ -125,10 +128,10 @@
         </span>
       {/if}
     </div>
-    {#if aiErr}<p class="hint err" role="alert">{aiErr}</p>{/if}
+    {#if aiErr}<p class="hint err" role="alert" transition:reveal>{aiErr}</p>{/if}
 
     {#if proposal && !editing}
-      <section class="card proposal">
+      <section class="card proposal" in:rise out:slide={{ duration: 200 }}>
         <h3><Icon name="sparkle" size={16} />Usulan AI</h3>
         {#if view.hide}
           <p class="hint">Alasan disembunyikan karena nominal disembunyikan.</p>
@@ -161,7 +164,7 @@
     {/if}
 
     {#if editing}
-      <section class="card">
+      <section class="card" in:rise>
         {#if aiNotes}
           <div class="ai">
             <b>Usulan AI</b> · ubah angkanya kalau kurang cocok, lalu Simpan.
@@ -189,12 +192,12 @@
         {/each}
       </section>
     {:else}
-      <section class="card">
+      <section class="card" in:rise>
         <ul class="cats">
-          {#each rows.filter((r) => r.limit || r.spent) as r (r.category)}
+          {#each rows.filter((r) => r.limit || r.spent) as r, i (r.category)}
             {@const p = r.limit ? (r.spent / r.limit) * 100 : 0}
             {@const look = catLook(r.category)}
-            <li>
+            <li in:rise={i} animate:flip={{ duration: 320 }}>
               <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
               <div class="what">
                 <div class="line">
@@ -221,10 +224,10 @@
   <div class="stack">
     <div class="sec"><h2>Akan datang bulan ini</h2></div>
     <section class="card list">
-      {#each upcoming as u (u.recurring_id)}
+      {#each upcoming as u, i (u.recurring_id)}
         {@const due = u.date <= today}
         {@const look = catLook(u.category)}
-        <div class="item">
+        <div class="item" in:rise={i} out:slide={{ duration: 200 }}>
           <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
           <span class="main">
             <span class="title">{u.merchant || u.category}</span>
@@ -338,13 +341,6 @@
     padding: 8px 0;
     border-bottom: 1px solid var(--line);
     font-size: 14px;
-  }
-  .pline input {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    margin: 0;
-    padding: 0;
   }
   .pline.total {
     font-weight: 600;

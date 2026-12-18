@@ -2,23 +2,20 @@
 
 const DAY = 864e5
 
-/** Chats whose title matches find, grouped by age: [{ label, items }]. sessions come newest first. */
+/** Chats whose title matches find, grouped by age: [{ label, items }], newest group first. */
 export function groupChats(sessions, find = '', now = new Date()) {
   const q = find.trim().toLowerCase()
   const today = new Date(now).setHours(0, 0, 0, 0)
-  const label = (at) => {
+  const age = (at) => {
     const d = (today - new Date(at)) / DAY
-    return d <= 0 ? 'Hari ini' : d <= 1 ? 'Kemarin' : d <= 7 ? '7 hari terakhir' : d <= 30 ? '30 hari terakhir' : 'Lebih lama'
+    return d <= 0 ? 0 : d <= 1 ? 1 : d <= 7 ? 2 : d <= 30 ? 3 : 4
   }
-  const out = []
-  for (const c of sessions) {
-    if (!c.title.toLowerCase().includes(q)) continue
-    const l = label(c.updated_at)
-    if (out.at(-1)?.label !== l) out.push({ label: l, items: [] })
-    out.at(-1).items.push(c)
-  }
-  return out
+  // one group per age, newest first, even when sessions arrive out of date order
+  const groups = AGES.map((label) => ({ label, items: [] }))
+  for (const c of sessions) if (c.title.toLowerCase().includes(q)) groups[age(c.updated_at)].items.push(c)
+  return groups.filter((g) => g.items.length)
 }
+const AGES = ['Hari ini', 'Kemarin', '7 hari terakhir', '30 hari terakhir', 'Lebih lama']
 
 /** Chat to open on load: the last one used if it still exists, else the newest, else 0 (new chat). */
 export const startSession = (sessions, last) => (sessions.some((c) => c.id === last) ? last : (sessions[0]?.id ?? 0))

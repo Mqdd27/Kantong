@@ -2,6 +2,7 @@
   import { s, fmtIDR, fmtTime, fmtShort, fmtCur, isFresh } from './lib/store.svelte.js'
   import { catLook } from './lib/look.js'
   import Icon from './Icon.svelte'
+  import { arrive } from './lib/motion.js'
 
   /** account: show a transfer as − (out of it) or + (into it) from that account's view; by: who recorded it */
   let { tx, onclick, showDate = false, account = '', by = '' } = $props()
@@ -19,7 +20,7 @@
   )
 </script>
 
-<button class="row" class:fresh {onclick}>
+<button class="row" class:fresh {onclick} in:arrive={fresh}>
   <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
   <span class="main">
     <span class="merchant">{tx.merchant || tx.category}</span>

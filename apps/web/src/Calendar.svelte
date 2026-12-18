@@ -1,5 +1,6 @@
 <script>
   import { s, fmtIDR, fmtDay, mask } from './lib/store.svelte.js'
+  import { rise } from './lib/motion.js'
   import PageHead from './PageHead.svelte'
   import MonthBar from './MonthBar.svelte'
   import ViewToggle from './ViewToggle.svelte'
@@ -52,7 +53,8 @@
 </section>
 
 <section class="card">
-<div class="grid">
+{#key s.month}
+<div class="grid" in:rise>
   {#each WEEK as w}<span class="wd">{w}</span>{/each}
   {#each { length: lead } as _}<span></span>{/each}
   {#each days as d (d.date)}
@@ -72,11 +74,13 @@
     </button>
   {/each}
 </div>
+{/key}
 <p class="legend"><span class="sw"></span>makin gelap = makin besar pengeluaran · <i class="inc"></i> ada pemasukan · ~ tagihan berulang · Investasi tidak dihitung</p>
 </section>
 
 {#if sel}
-  <section class="card list day-list">
+  {#key sel.date}
+  <section class="card list day-list" in:rise>
   <h3>
     <span>{fmtDay.format(new Date(sel.date + 'T12:00:00+07:00'))}</span>
     <span class="tot">{sel.out ? '−' + fmtIDR.format(sel.out) : ''}{sel.in ? ' +' + fmtIDR.format(sel.in) : ''}</span>
@@ -87,6 +91,7 @@
     <p class="empty">{sel.up ? `Tagihan berulang ${fmtIDR.format(sel.up)} dijadwalkan.` : 'Tidak ada transaksi.'}</p>
   {/each}
   </section>
+  {/key}
 {/if}
 
 <style>

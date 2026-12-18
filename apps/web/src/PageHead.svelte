@@ -1,5 +1,6 @@
 <script>
   import { s, view, toggleHide } from './lib/store.svelte.js'
+  import { turn, crossfade } from './lib/motion.js'
   import Icon from './Icon.svelte'
 
   /** title: page name; children: extra icon buttons before the eye toggle */
@@ -10,8 +11,8 @@
   <h1>{title}</h1>
   <div class="act">
     {@render children?.()}
-    <button class="icon" aria-label={view.hide ? 'Tampilkan nominal' : 'Sembunyikan nominal'} aria-pressed={view.hide} onclick={toggleHide}>
-      <Icon name={view.hide ? 'eyeoff' : 'eye'} />
+    <button class="icon" aria-label={view.hide ? 'Tampilkan nominal' : 'Sembunyikan nominal'} aria-pressed={view.hide} onclick={() => crossfade(toggleHide)}>
+      {#key view.hide}<span class="ico" in:turn><Icon name={view.hide ? 'eyeoff' : 'eye'} /></span>{/key}
     </button>
     <span class="dot" class:on={s.live} role="img" aria-label={s.live ? 'Realtime tersambung' : 'Menyambung…'} title={s.live ? 'Realtime tersambung' : 'Menyambung…'}></span>
   </div>
@@ -50,6 +51,9 @@
     box-shadow: var(--shadow);
     color: var(--text);
     text-decoration: none;
+  }
+  .ico {
+    display: grid;
   }
   .dot {
     width: 8px;

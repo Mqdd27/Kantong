@@ -65,15 +65,58 @@
     color: var(--text);
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.28);
   }
-  .menu:popover-open {
+  /* grows out of the pill (it sits above it, right edges aligned) and shrinks back into it on close;
+     display/overlay allow-discrete keep it in the top layer while the exit plays */
+  .menu {
+    transform-origin: bottom right;
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 6px;
     transition:
-      opacity 160ms var(--ease-out),
-      translate 160ms var(--ease-out);
+      opacity var(--t-press) var(--ease-in),
+      scale var(--t-press) var(--ease-in),
+      translate var(--t-press) var(--ease-in),
+      display var(--t-press) allow-discrete,
+      overlay var(--t-press) allow-discrete;
+  }
+  .menu:popover-open {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+    transition-duration: 220ms;
+    transition-timing-function: var(--ease-out);
   }
   @starting-style {
     .menu:popover-open {
       opacity: 0;
+      scale: 0.96;
       translate: 0 6px;
+    }
+  }
+  /* the tick on the chosen model settles in when the choice moves */
+  .menu .on > :global(svg:last-child) {
+    animation: tick-in var(--t-state) var(--ease-out);
+  }
+  @keyframes tick-in {
+    from {
+      opacity: 0;
+      scale: 0.5;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .menu,
+    .menu:popover-open {
+      scale: 1;
+      translate: 0 0;
+    }
+    @starting-style {
+      .menu:popover-open {
+        scale: 1;
+        translate: 0 0;
+      }
+    }
+    .menu .on > :global(svg:last-child) {
+      animation: none;
     }
   }
   .menu button {

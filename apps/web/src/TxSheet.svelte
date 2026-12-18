@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte'
+  import { shut, cancel, rise, reveal } from './lib/motion.js'
   import { api } from './lib/api.js'
   import { s, fmtNum, fmtIDR, CURRENCIES, jakartaLocal, createTx, updateTx, deleteTx, addRule, loadAssets, act, addCategory, sendReceipt } from './lib/store.svelte.js'
   import Icon from './Icon.svelte'
@@ -94,12 +95,12 @@
     if (corrected && always) addRule(merchant, type, category)
     if (tx) updateTx(tx.id, { ...fields, needs_review: false })
     else createTx({ ...fields, source: 'manual' })
-    dialog.close()
+    shut(dialog)
   }
 
   function del() {
     deleteTx(tx.id)
-    dialog.close()
+    shut(dialog)
   }
 
   // ---- split: one payment over several categories (IDR in/out only) ----
@@ -117,7 +118,7 @@
   const left = $derived(total - parts.reduce((n, p) => n + num(p.amount), 0))
   const typeAmount = (p, e) => { const n = e.currentTarget.value.replace(/\D/g, ''); p.amount = n ? fmtNum.format(Number(n)) : '' }
   async function sendSplit(list) {
-    if (await act(`/transactions/${tx.id}/split`, 'POST', { parts: list })) dialog.close()
+    if (await act(`/transactions/${tx.id}/split`, 'POST', { parts: list })) shut(dialog)
   }
   function saveSplit(e) {
     e.preventDefault()
@@ -126,12 +127,12 @@
   const merge = () => sendSplit([{ category: group[0].category, amount: total, note: group[0].note }])
 </script>
 
-<dialog class="sheet" bind:this={dialog} onclose={onclose} onclick={(e) => e.target === dialog && dialog.close()}>
+<dialog class="sheet" bind:this={dialog} oncancel={cancel} onclose={onclose} onclick={(e) => e.target === dialog && shut(dialog)}>
   {#if splitting}
-  <form onsubmit={saveSplit}>
+  <form onsubmit={saveSplit} in:rise>
     <h2>Split · {tx.merchant || tx.category} {fmtIDR.format(total)}</h2>
     {#each parts as p, i}
-      <div class="part">
+      <div class="part" transition:reveal>
         <select bind:value={p.category} aria-label="Kategori bagian {i + 1}">
           {#each cats as c}<option value={c.name}>{c.name}</option>{/each}
         </select>
@@ -151,7 +152,7 @@
     </div>
   </form>
   {:else}
-  <form onsubmit={save}>
+  <form onsubmit={save} in:rise>
     <h2>{tx ? 'Edit transaksi' : 'Tambah transaksi'}</h2>
 
     {#if !tx && s.chat}
@@ -160,7 +161,7 @@
         <span class="avatar sm chip"><Icon name="receipt" size={18} /></span>
         <span class="txt"><b>Foto struk</b><span>Hermes yang mencatat untukmu</span></span>
         <Icon name="right" size={18} />
-        <input type="file" accept="image/*" onchange={(e) => { const f = e.currentTarget.files[0]; if (f) { dialog.close(); sendReceipt(f) } }} />
+        <input type="file" accept="image/*" onchange={(e) => { const f = e.currentTarget.files[0]; if (f) { shut(dialog); sendReceipt(f) } }} />
       </label>
       <p class="or" aria-hidden="true">atau isi manual</p>
     {/if}
@@ -188,7 +189,7 @@
       {/if}
     </div>
     {#if foreign && !sell}
-      <label>Terpotong (Rp), kosongkan = pakai kurs hari itu
+      <label transition:reveal>Terpotong (Rp), kosongkan = pakai kurs hari itu
         <input inputmode="numeric" value={amountText} oninput={onAmount} placeholder="otomatis" />
       </label>
     {/if}
@@ -199,7 +200,7 @@
     </label>
     {#if type !== 'transfer'}
       {#if adding}
-        <div class="newcat">
+        <div class="newcat" in:reveal>
           <input
             bind:value={newCat}
             maxlength="30"
@@ -214,7 +215,7 @@
           <button type="button" class="primary" disabled={!newCat.trim() || newCatBusy} onclick={createCat}>Tambah</button>
           <button type="button" onclick={closeNewCat}>Batal</button>
         </div>
-        {#if newCatErr}<p class="newcat-err" id="newcat-err" role="alert">{newCatErr}</p>{/if}
+        {#if newCatErr}<p class="newcat-err" id="newcat-err" role="alert" transition:reveal>{newCatErr}</p>{/if}
       {:else}
         <button type="button" class="addcat" onclick={() => (adding = true)}>+ Kategori baru</button>
       {/if}
@@ -223,7 +224,7 @@
       <input bind:value={merchant} autocomplete="off" />
     </label>
     {#if corrected}
-      <label class="check"><input type="checkbox" bind:checked={always} /> Selalu kategorikan “{merchant.trim()}” sebagai {category}</label>
+      <label class="check" transition:reveal><input type="checkbox" bind:checked={always} /> Selalu kategorikan “{merchant.trim()}” sebagai {category}</label>
     {/if}
     <div class:two={type === 'transfer'}>
       <label>{type === 'transfer' ? 'Dari akun' : 'Akun'}
@@ -231,23 +232,23 @@
           onchange={() => { const c = type === 'transfer' && assetCur(account); if (c && c !== currency) ((currency = c), (amountText = '')); investCategory() }} />
       </label>
       {#if type === 'transfer'}
-        <label>Ke akun
+        <label in:rise>Ke akun
           <input bind:value={toAccount} list="accounts" autocomplete="off" placeholder="kosong = ke orang lain" onchange={investCategory} />
         </label>
       {/if}
     </div>
     {#if coinBuy}
-      <label>Diterima ({toCur}), kosongkan = pakai harga saat itu
+      <label transition:reveal>Diterima ({toCur}), kosongkan = pakai harga saat itu
         <input type="number" inputmode="decimal" step="any" min="0" bind:value={toAmt}
           placeholder={price && amount ? `≈ ${(amount / price).toLocaleString('id-ID', { maximumFractionDigits: 8 })}` : 'otomatis'} />
       </label>
-      <small class="hint" aria-live="polite">
+      <small class="hint" aria-live="polite" transition:reveal>
         {toAmt > 0 && amount ? `Harga ${fmtIDR.format(amount / toAmt)}/${toCur}`
           : price ? `Harga Indodax saat itu ${fmtIDR.format(price)}/${toCur}`
           : 'Harga diambil dari Indodax sesuai tanggal & jam transaksi.'}
       </small>
     {:else if exchange}
-      <label>Diterima ({toCur}){!foreign && amount && toAmt > 0 ? ` · kurs ${(amount / toAmt).toLocaleString('id-ID', { maximumFractionDigits: 2 })}`
+      <label transition:reveal>Diterima ({toCur}){!foreign && amount && toAmt > 0 ? ` · kurs ${(amount / toAmt).toLocaleString('id-ID', { maximumFractionDigits: 2 })}`
         : sell && orig > 0 && toAmt > 0 ? ` · harga ${(toAmt / orig).toLocaleString('id-ID', { maximumFractionDigits: 2 })}/${currency}` : ''}
         <input type="number" inputmode="decimal" step="any" min="0" bind:value={toAmt} required />
       </label>
@@ -265,7 +266,7 @@
     <div class="actions">
       {#if tx}<button type="button" class="danger" onclick={del}>Hapus</button>{/if}
       {#if canSplit}<button type="button" onclick={startSplit}>{tx.split_of ? `Split (${group.length})` : 'Split'}</button>{/if}
-      <button type="button" onclick={() => dialog.close()}>Batal</button>
+      <button type="button" onclick={() => shut(dialog)}>Batal</button>
       <button class="primary" disabled={foreign ? !(orig > 0) : !amount}>Simpan</button>
     </div>
   </form>
@@ -354,11 +355,6 @@
     align-items: center;
     color: var(--text);
     font-size: 14px;
-  }
-  .check input {
-    width: 20px;
-    height: 20px;
-    margin: 0;
   }
   .hint {
     margin-top: -6px;

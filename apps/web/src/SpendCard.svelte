@@ -2,6 +2,7 @@
   import { s, fmtIDR } from './lib/store.svelte.js'
   import { catLook } from './lib/look.js'
   import Icon from './Icon.svelte'
+  import { tick } from './lib/motion.js'
 
   /** spent: this month's spending; byCat: [category, amount][] largest first; income: this month's income */
   let { spent = 0, byCat = [], income = 0 } = $props()
@@ -34,11 +35,11 @@
   </span>
   <span class="spend">
     <span class="lbl">Pengeluaran bulan ini</span>
-    <b class="big num">{fmtIDR.format(spent)}</b>
+    {#key spent}<b class="big num tk" in:tick>{fmtIDR.format(spent)}</b>{/key}
   </span>
   <span class="assets">
     <span class="lbl">{net ? 'Kekayaan bersih' : 'Total aset'}</span>
-    <b class="num">{fmtIDR.format(s.portfolio.total_idr)}</b>
+    {#key s.portfolio.total_idr}<b class="num tk" in:tick>{fmtIDR.format(s.portfolio.total_idr)}</b>{/key}
   </span>
 </a>
 

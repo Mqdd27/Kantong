@@ -1,5 +1,7 @@
 <script>
   import { loadSessions, endSession, revokeOthers, logout, deviceName, deviceIcon, fmtShort, loadMe, saveTelegram, changePassword } from './lib/store.svelte.js'
+  import { reveal, rise } from './lib/motion.js'
+  import { slide } from 'svelte/transition'
   import PageHead from './PageHead.svelte'
   import Icon from './Icon.svelte'
   import { api } from './lib/api.js'
@@ -118,19 +120,19 @@
   <h2 class="sec">Akun</h2>
   <section class="card list">
     {#if pwOpen}
-      <form class="tg" onsubmit={savePassword}>
+      <form class="tg" onsubmit={savePassword} in:reveal>
         <label>Password lama <input type="password" bind:value={pwCur} autocomplete="current-password" required /></label>
         <label>Password baru <input type="password" bind:value={pwNew} autocomplete="new-password" minlength="8" required /></label>
         <label>Ulangi password baru <input type="password" bind:value={pwAgain} autocomplete="new-password" minlength="8" required /></label>
         <p class="muted">Perangkat lain akan dikeluarkan. Perangkat ini tetap masuk.</p>
-        {#if pwMsg}<p class="err" role="alert">{pwMsg}</p>{/if}
+        {#if pwMsg}<p class="err" role="alert" transition:reveal>{pwMsg}</p>{/if}
         <div class="btns">
           <button type="button" onclick={() => ((pwOpen = false), (pwMsg = ''))}>Batal</button>
           <button class="primary" disabled={busy}>Simpan</button>
         </div>
       </form>
     {:else}
-      <div class="row">
+      <div class="row" in:rise>
         <span class="main"><b>{me.username}</b>{#if pwMsg}<span class="muted" role="status">{pwMsg}</span>{/if}</span>
         <button onclick={() => ((pwOpen = true), (pwMsg = ''))}>Ganti password</button>
       </div>
@@ -140,21 +142,21 @@
   <h2 class="sec">Notifikasi Telegram</h2>
   <section class="card list">
     {#if editing}
-      <form class="tg" onsubmit={connect}>
+      <form class="tg" onsubmit={connect} in:reveal>
         {#if me.telegram.server_bot}
           <p class="muted">Cukup isi chat ID: notifikasi dikirim lewat bot Kantong di server. Token bot hanya kalau mau pakai bot sendiri.</p>
         {/if}
         <label>Chat ID <input bind:value={chatId} inputmode="numeric" placeholder="mis. 123456789 (dari @userinfobot)" autocomplete="off" required /></label>
         <label>Token bot{me.telegram.server_bot ? ' (opsional)' : ''} <input bind:value={botToken} placeholder="123456:ABC… dari @BotFather" autocomplete="off" spellcheck="false" required={!me.telegram.server_bot} /></label>
         <p class="muted">Tekan Start di chat dengan bot-nya dulu. Kantong mengirim pesan tes sebelum menyimpan.</p>
-        {#if tgError}<p class="err" role="alert">{tgError}</p>{/if}
+        {#if tgError}<p class="err" role="alert" transition:reveal>{tgError}</p>{/if}
         <div class="btns">
           <button type="button" onclick={() => ((editing = false), (tgError = ''))}>Batal</button>
           <button class="primary" disabled={busy}>Hubungkan</button>
         </div>
       </form>
     {:else}
-      <div class="row">
+      <div class="row" in:rise>
         <span class="main">
           <b>{me.telegram.connected ? 'Terhubung' : 'Belum terhubung'}</b>
           <span class="muted">
@@ -169,7 +171,7 @@
         {/if}
         <button onclick={() => (editing = true)}>{me.telegram.connected && !me.telegram.from_env ? 'Ganti' : 'Hubungkan bot'}</button>
       </div>
-      {#if tgError}<p class="err" role="alert">{tgError}</p>{/if}
+      {#if tgError}<p class="err" role="alert" transition:reveal>{tgError}</p>{/if}
     {/if}
   </section>
 {/if}
@@ -184,7 +186,7 @@
       </span>
       <button class={pushOn ? 'danger' : 'primary'} disabled={busy} onclick={togglePush}>{pushOn ? 'Matikan' : 'Aktifkan'}</button>
     </div>
-    {#if pushMsg}<p class="err" role="alert">{pushMsg}</p>{/if}
+    {#if pushMsg}<p class="err" role="alert" transition:reveal>{pushMsg}</p>{/if}
   </section>
 {/if}
 
@@ -198,7 +200,7 @@
   <button class="danger wide" onclick={logout}><Icon name="logout" size={18} />Keluar</button>
   {#if others.length}
     {#if confirming}
-      <div class="row">
+      <div class="row" in:rise>
         <span class="main"><b>Keluarkan {others.length} perangkat lain?</b><span class="muted">Perangkat itu harus login ulang.</span></span>
         <button class="danger" disabled={busy} onclick={() => run(revokeOthers).then(() => (confirming = false))}>Keluarkan</button>
         <button onclick={() => (confirming = false)}>Batal</button>
@@ -213,7 +215,7 @@
 <h2 class="sec">Sesi aktif lain</h2>
 <section class="card list">
   {#each others as x (x.id)}
-    <div class="row">
+    <div class="row" out:slide={{ duration: 200 }}>
       {@render device(x)}
       <button class="danger" disabled={busy} onclick={() => run(() => endSession(x))}>Keluarkan</button>
     </div>

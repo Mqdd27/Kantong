@@ -1,5 +1,7 @@
 <script>
   import { onMount } from 'svelte'
+  import { turn, crossfade } from './lib/motion.js'
+  import { flip } from 'svelte/animate'
   import { s, fmtIDR, loadAssets, theme, toggleTheme } from './lib/store.svelte.js'
   import { catLook } from './lib/look.js'
   import PageHead from './PageHead.svelte'
@@ -35,8 +37,8 @@
 <PageHead title="Beranda">
   {#if s.chat}<a class="icon" href="#/chat" aria-label="Tanya asisten"><Icon name="chat" /></a>{/if}
   <a class="icon" href="#/devices" aria-label="Akun & perangkat" title="Akun & perangkat"><Icon name="laptop" /></a>
-  <button class="icon" aria-label={theme.dark ? 'Mode terang' : 'Mode gelap'} title={theme.dark ? 'Mode terang' : 'Mode gelap'} onclick={toggleTheme}>
-    <Icon name={theme.dark ? 'sun' : 'moon'} />
+  <button class="icon" aria-label={theme.dark ? 'Mode terang' : 'Mode gelap'} title={theme.dark ? 'Mode terang' : 'Mode gelap'} onclick={() => crossfade(toggleTheme)}>
+    {#key theme.dark}<span class="ico" in:turn><Icon name={theme.dark ? 'sun' : 'moon'} /></span>{/key}
   </button>
 </PageHead>
 <MonthBar />
@@ -62,9 +64,9 @@
     <section class="card">
       {#if byCat.length}
         <ul class="bars">
-          {#each byCat as [cat, amt]}
+          {#each byCat as [cat, amt] (cat)}
             {@const look = catLook(cat)}
-            <li><a href="#/tx?cat={encodeURIComponent(cat)}">
+            <li animate:flip={{ duration: 320 }}><a href="#/tx?cat={encodeURIComponent(cat)}">
               <span class="avatar sm" style:--hue={look.hue}><Icon name={look.icon} size={18} /></span>
               <span class="what">
                 <span class="line"><span>{cat}</span><span class="num">{fmtIDR.format(amt)}</span></span>
@@ -92,6 +94,9 @@
 </div>
 
 <style>
+  .ico {
+    display: grid;
+  }
   /* phone: balance, recent, categories; desktop: balance + categories left, recent right */
   .home {
     display: grid;

@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte'
+  import { shut, cancel, tick, rise, reveal } from './lib/motion.js'
   import PerfChart from './PerfChart.svelte'
   import TxRow from './TxRow.svelte'
   import PageHead from './PageHead.svelte'
@@ -54,7 +55,7 @@
   let invite = $state('')
   let confirmName = $state('')
   async function share() {
-    if (await run('/shared', 'POST', { asset_id: edit.id })) dialog.close()
+    if (await run('/shared', 'POST', { asset_id: edit.id })) shut(dialog)
   }
   async function addMember(e) {
     e.preventDefault()
@@ -64,10 +65,10 @@
     if (confirm(`Keluarkan ${m.username} dari ${kantong.name}? Transaksi yang sudah dia catat tetap di kantong.`)) await run(`/shared/${kantong.id}/members/${m.user_id}`, 'DELETE')
   }
   async function leave() {
-    if (confirm(`Keluar dari ${kantong.name}? Transaksi yang sudah kamu catat tetap di kantong.`) && (await run(`/shared/${kantong.id}/leave`, 'POST'))) dialog.close()
+    if (confirm(`Keluar dari ${kantong.name}? Transaksi yang sudah kamu catat tetap di kantong.`) && (await run(`/shared/${kantong.id}/leave`, 'POST'))) shut(dialog)
   }
   async function dropKantong() {
-    if (await run(`/shared/${kantong.id}`, 'DELETE', { confirm: confirmName })) dialog.close()
+    if (await run(`/shared/${kantong.id}`, 'DELETE', { confirm: confirmName })) shut(dialog)
   }
   const gross = $derived(groups.reduce((n, g) => n + Math.max(g.total, 0), 0))
   const debt = $derived(groups.reduce((n, g) => n + (DEBT.has(g.kind) ? -g.total : 0), 0))
@@ -161,11 +162,11 @@
       payout: BONDS.has(f.kind) ? Number(f.payout) || 0 : 0,
       face: BONDS.has(f.kind) && Number(f.face) > 0 ? Number(f.face) : null,
       due_day: isDebt && Number(f.due_day) > 0 ? Number(f.due_day) : null }
-    if (await saveAsset(edit.id, body)) dialog.close()
+    if (await saveAsset(edit.id, body)) shut(dialog)
   }
   async function del() {
     await deleteAsset(edit.id)
-    dialog.close()
+    shut(dialog)
   }
 </script>
 
@@ -176,7 +177,7 @@
 <div class="top">
 <section class="card hero">
   <span class="head">{debt ? 'Kekayaan bersih' : 'Total aset'}</span>
-  <b class="num">{fmtIDR.format(s.portfolio.total_idr)}</b>
+  {#key s.portfolio.total_idr}<b class="num tk" in:tick>{fmtIDR.format(s.portfolio.total_idr)}</b>{/key}
   {#if debt}
     <span class="split">Aset {fmtIDR.format(gross)} · <span class="out">Utang {fmtIDR.format(debt)}</span></span>
   {/if}
@@ -267,9 +268,9 @@
 {/if}
 
 <div class="groups">
-{#each own as g}
+{#each own as g, i (g.kind)}
   {@const look = kindLook(g.kind)}
-  <section class="card list group">
+  <section class="card list group" in:rise={i}>
   <h3><span>{KINDS[g.kind]}</span><span class="num" class:out={g.total < 0}>{fmtIDR.format(g.total)}</span></h3>
   {#each g.items as a}
     {@render row(a, look)}
@@ -283,7 +284,7 @@
 <button class="add" onclick={() => openEdit()}><Icon name="plus" size={18} />Tambah aset</button>
 
 {#if edit}
-  <dialog class="sheet" bind:this={dialog} onclose={() => (edit = null)} onclick={(e) => e.target === dialog && dialog.close()}>
+  <dialog class="sheet" bind:this={dialog} oncancel={cancel} onclose={() => (edit = null)} onclick={(e) => e.target === dialog && shut(dialog)}>
     {#if edit.id}
       <div class="tabs" role="group" aria-label="Bagian aset">
         <button type="button" aria-pressed={tab === 'history'} onclick={() => (tab = 'history')}>Riwayat</button>
@@ -292,7 +293,7 @@
       </div>
     {/if}
     {#if tab === 'history'}
-      <section class="hist">
+      <section class="hist" in:rise>
         <h2>{edit.name}</h2>
         <p class="muted small">Transaksi yang pakai akun “{edit.name}”, termasuk transfer masuk dan penyesuaian saldo.</p>
         {#if !act}
@@ -311,14 +312,14 @@
             <p class="muted">Belum ada transaksi dengan akun “{edit.name}”. Isi kolom Akun saat mencatat transaksi.</p>
           {/if}
         {/if}
-        <div class="actions"><button type="button" onclick={() => dialog.close()}>Tutup</button></div>
+        <div class="actions"><button type="button" onclick={() => shut(dialog)}>Tutup</button></div>
       </section>
     {:else if tab === 'shared'}
-      <section class="hist shared">
+      <section class="hist shared" in:rise>
         <h2>{edit.name}</h2>
         {#if !edit.shared_id}
           <p class="muted small">Jadikan kantong bersama supaya orang lain bisa ikut mencatat dan melihat saldonya. Semua anggota bisa mengubah transaksi dan saldo; saldonya masuk sekali ke total tiap anggota.</p>
-          <div class="actions"><button type="button" onclick={() => dialog.close()}>Batal</button><button type="button" class="primary" onclick={share}>Jadikan kantong bersama</button></div>
+          <div class="actions"><button type="button" onclick={() => shut(dialog)}>Batal</button><button type="button" class="primary" onclick={share}>Jadikan kantong bersama</button></div>
         {:else if kantong}
           <p class="muted small">Transaksi dengan akun “{edit.name}” dari semua anggota masuk ke kantong ini.</p>
           <div class="people">
@@ -349,7 +350,7 @@
             </div>
             <div class="actions">
               <button type="button" class="danger" disabled={confirmName !== kantong.name} onclick={dropKantong}>Hapus kantong</button>
-              <button type="button" onclick={() => dialog.close()}>Tutup</button>
+              <button type="button" onclick={() => shut(dialog)}>Tutup</button>
             </div>
           {:else}
             <div class="zone">
@@ -358,7 +359,7 @@
             </div>
             <div class="actions">
               <button type="button" class="danger" onclick={leave}>Keluar dari kantong</button>
-              <button type="button" onclick={() => dialog.close()}>Tutup</button>
+              <button type="button" onclick={() => shut(dialog)}>Tutup</button>
             </div>
           {/if}
         {:else}
@@ -366,7 +367,7 @@
         {/if}
       </section>
     {:else}
-    <form onsubmit={save}>
+    <form onsubmit={save} in:rise>
       <h2>{edit.id ? 'Edit aset' : 'Tambah aset'}</h2>
       <label>Nama <input bind:value={f.name} required placeholder="mis. Jago Pocket SGD, Stockbit, ORI027" /></label>
       <div class="two">
@@ -374,40 +375,40 @@
           <select bind:value={f.kind} onchange={() => { if (f.kind === 'gold' && f.currency === 'IDR') f.currency = 'XAU' }}>{#each Object.entries(KINDS) as [k, v]}<option value={k}>{v}</option>{/each}</select>
         </label>
         {#if f.kind === 'crypto'}
-          <label>Koin
+          <label in:reveal>Koin
             <input bind:value={f.currency} list="coins" required maxlength="20" autocapitalize="characters" autocomplete="off" placeholder="mis. BTC, Cardano"
               onchange={() => (f.currency = coinSymbol(f.currency))} />
             <datalist id="coins">{#each COINS as [sym, name]}<option value={sym}>{name}</option>{/each}</datalist>
           </label>
         {:else}
-          <label>Mata uang
+          <label in:reveal>Mata uang
             <select bind:value={f.currency}>{#each CURRENCIES as c}<option value={c}>{c === 'XAU' ? 'Emas (gram)' : c}</option>{/each}</select>
           </label>
         {/if}
       </div>
       {#if f.kind === 'gold' && f.currency !== 'XAU'}
-        <small class="hint">Pilih mata uang <b>Emas (gram)</b> lalu isi jumlah gram, biar nilainya ikut harga emas harian.</small>
+        <small class="hint" in:reveal>Pilih mata uang <b>Emas (gram)</b> lalu isi jumlah gram, biar nilainya ikut harga emas harian.</small>
       {/if}
       {#if f.kind === 'crypto' && !CURRENCIES.includes(f.currency.toUpperCase())}
-        <small class="hint">Beli/jual = transaksi Transfer dari/ke akun ini; saldo koinnya ikut berubah dan nilainya ikut harga Indodax.</small>
+        <small class="hint" in:reveal>Beli/jual = transaksi Transfer dari/ke akun ini; saldo koinnya ikut berubah dan nilainya ikut harga Indodax.</small>
       {/if}
       <label>{f.currency === 'XAU' ? 'Jumlah (gram)' : f.kind === 'crypto' && f.currency !== 'IDR' ? `Jumlah koin (${f.currency || 'koin'})` : DEBT.has(f.kind) ? `Sisa utang (${f.currency})` : `Nilai sekarang (${f.currency})`}
         <input type="number" inputmode="decimal" step="any" bind:value={f.balance} required />
       </label>
       {#if DEBT.has(f.kind)}
-        <label>Tanggal jatuh tempo (1–31), opsional
+        <label in:reveal>Tanggal jatuh tempo (1–31), opsional
           <input type="number" inputmode="numeric" min="1" max="31" bind:value={f.due_day} placeholder="mis. 5" />
         </label>
         <small class="hint">Isi jumlah yang masih harus dibayar. Belanja dengan akun “{f.name || 'nama ini'}” menambah utang; bayar tagihan = transaksi Transfer dari rekening ke akun ini. Cicilan rutin: buat transaksi berulang jenis Transfer ke akun ini di Budget. Bunga/denda: update sisa utang sesuai tagihan, selisihnya masuk Review.</small>
       {:else}
-      <label>Modal / total disetor ({idrModal(f) ? 'IDR' : f.currency}), opsional
+      <label in:reveal>Modal / total disetor ({idrModal(f) ? 'IDR' : f.currency}), opsional
         <input type="number" inputmode="decimal" step="any" bind:value={f.invested} />
       </label>
       {/if}
       {#if DEBT.has(f.kind)}
         <!-- no modal, return or savings goal for debts -->
       {:else if BONDS.has(f.kind)}
-        <div class="two">
+        <div class="two" in:reveal>
           <label>Return (% per tahun)
             <input type="number" inputmode="decimal" step="any" bind:value={f.return_pct} placeholder="mis. 6,25" />
           </label>
@@ -431,12 +432,12 @@
       {:else}
         {#if RETURNS.has(f.kind)}
           {#if f.kind === 'bank'}
-            <label>Bunga (% per tahun), opsional
+            <label in:reveal>Bunga (% per tahun), opsional
               <input type="number" inputmode="decimal" step="any" bind:value={f.return_pct} placeholder="mis. 3" />
             </label>
             <small class="hint">Dihitung dari nilai sekarang, dipotong pajak bunga 20%.</small>
           {:else}
-            <label>Proyeksi return (% per tahun), opsional
+            <label in:reveal>Proyeksi return (% per tahun), opsional
               <input type="number" inputmode="decimal" step="any" bind:value={f.return_pct} placeholder="mis. 4,5 untuk RDPU" />
             </label>
           {/if}
@@ -453,7 +454,7 @@
       <label>Catatan <input bind:value={f.note} /></label>
       <div class="actions">
         {#if edit.id && !edit.shared_id}<button type="button" class="danger" onclick={del}>Hapus</button>{/if}
-        <button type="button" onclick={() => dialog.close()}>Batal</button>
+        <button type="button" onclick={() => shut(dialog)}>Batal</button>
         <button class="primary">Simpan</button>
       </div>
     </form>

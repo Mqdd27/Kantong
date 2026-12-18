@@ -7,6 +7,7 @@
   import ChatHistory from './ChatHistory.svelte'
   import ModelPill from './ModelPill.svelte'
   import { chatTitle, short, startSession } from './lib/chat.js'
+  import { pop, shut, cancel, rise, reveal } from './lib/motion.js'
 
   let messages = $state([])
   let sessions = $state([])
@@ -26,6 +27,8 @@
   })
   let error = $state('')
   let end
+  // bubbles that pop in: the one just sent and Hermes' answer, not a whole chat being opened
+  const live = new Set(['pending'])
 
   const scroll = () => tick().then(() => end?.scrollIntoView({ block: 'end' }))
   api('/chat')
@@ -43,7 +46,7 @@
   let drawer
   let find = $state('')
   function choose(id) {
-    drawer?.close()
+    shut(drawer)
     if (id !== current || !id) open(id)
   }
 
@@ -66,6 +69,7 @@
     scroll()
     try {
       const r = await api('/chat', { method: 'POST', body: { text: q, model, session_id: current } })
+      for (const m of r.messages) if (m.role === 'assistant') live.add(m.id)
       messages.splice(-1, 1, ...r.messages)
       sessions = [r.session, ...sessions.filter((c) => c.id !== r.session.id)]
       if (!current) {
@@ -87,9 +91,14 @@
       const r = await api('/chat').catch(() => null)
       if (!r?.sessions || r.sessions.some((c) => c.id === current)) return
     }
+    // the conversation fades away first, then its history entry folds up and the empty chat rises in
+    leaving = true
+    await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200))
     sessions = sessions.filter((c) => c.id !== current)
-    open(0)
+    await open(0)
+    leaving = false
   }
+  let leaving = $state(false)
 
   // replies use light markdown: keep the text, turn **bold** into <b>
   const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
@@ -99,10 +108,10 @@
 
 <div class="chat">
 <aside class="side"><ChatHistory {sessions} {current} {busy} bind:find onchoose={choose} /></aside>
-<dialog class="drawer" bind:this={drawer} onclick={(e) => e.target === drawer && drawer.close()}>
+<dialog class="drawer" bind:this={drawer} oncancel={cancel} onclick={(e) => e.target === drawer && shut(drawer)}>
   <div class="drawer-head">
     <strong>Riwayat chat</strong>
-    <button class="icon" aria-label="Tutup" onclick={() => drawer.close()}><Icon name="left" /></button>
+    <button class="icon" aria-label="Tutup" onclick={() => shut(drawer)}><Icon name="left" /></button>
   </div>
   <ChatHistory {sessions} {current} {busy} bind:find onchoose={choose} />
 </dialog>
@@ -115,14 +124,14 @@
 
 <p class="muted intro">Dijawab oleh Hermes{#if model}{' '}pakai <b>{short(model)}</b>{/if}.</p>
 
-<section class="log" aria-live="polite">
+<section class="log" class:leaving aria-live="polite">
   {#each messages as m (m.id)}
-    <div class="msg {m.role}">
+    <div class="msg {m.role}" in:pop={live.has(m.id)}>
       <p>{@html rich(m.text)}</p>
       {#if m.created_at}<time>{fmtTime.format(new Date(m.created_at))}{#if m.model}{' · '}{short(m.model)}{/if}</time>{/if}
     </div>
   {:else}
-    <div class="hello card">
+    <div class="hello card" in:rise>
       <span class="avatar" style:--hue="var(--h-teal)"><Icon name="chat" /></span>
       <p>Tanya apa saja soal keuanganmu. Contoh:</p>
       {#each ['Bulan ini paling boros di mana?', 'Sisa budget makan masih aman?', 'Berapa total asetku sekarang?'] as q}
@@ -131,7 +140,7 @@
     </div>
   {/each}
   {#if busy}
-    <div class="msg assistant typing">
+    <div class="msg assistant typing" in:pop={true}>
       <p>
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="shimmer" role="status">Hermes{#if model}{' '}({short(model)}){/if} sedang melihat datamu…</span>
@@ -139,7 +148,7 @@
       </p>
     </div>
   {/if}
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if error}<p class="err" role="alert" transition:reveal>{error}</p>{/if}
   <div bind:this={end}></div>
 </section>
 
@@ -215,9 +224,25 @@
   .drawer::backdrop {
     background: rgb(0 0 0 / 0.45);
   }
+  .drawer[open]::backdrop {
+    transition: background-color var(--t-sheet) var(--ease-out);
+  }
+  /* closing (shut in lib/motion.js): slides back to the edge it came from, faster than it opened */
+  .drawer.closing {
+    translate: -100% 0;
+    transition-duration: var(--t-exit);
+    transition-timing-function: var(--ease-in);
+  }
+  .drawer.closing::backdrop {
+    background-color: rgb(0 0 0 / 0);
+    transition-duration: var(--t-exit);
+  }
   @starting-style {
     .drawer[open] {
       translate: -100% 0;
+    }
+    .drawer[open]::backdrop {
+      background-color: rgb(0 0 0 / 0);
     }
   }
   .drawer-head .icon {
@@ -252,6 +277,13 @@
     display: grid;
     gap: 10px;
     padding-bottom: 12px;
+    transition:
+      opacity var(--t-exit) var(--ease-in),
+      translate var(--t-exit) var(--ease-in);
+  }
+  .log.leaving {
+    opacity: 0;
+    translate: 0 8px;
   }
   .msg {
     max-width: 85%;
@@ -270,6 +302,10 @@
   .user {
     justify-self: end;
     justify-items: end;
+    transform-origin: bottom right; /* a bubble grows from its tail (pop in lib/motion.js) */
+  }
+  .assistant {
+    transform-origin: bottom left;
   }
   .user p {
     background: var(--accent);
@@ -340,6 +376,9 @@
     opacity: 1;
   }
   @media (prefers-reduced-motion: reduce) {
+    .drawer[open] {
+      transition: none;
+    }
     .dots i {
       animation: none;
       opacity: 0.6;
