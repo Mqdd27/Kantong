@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte'
+  import { flip } from 'svelte/animate'
   import { s, fmtIDR, loadAssets, theme, toggleTheme } from './lib/store.svelte.js'
   import { catLook } from './lib/look.js'
   import PageHead from './PageHead.svelte'
@@ -62,9 +63,9 @@
     <section class="card">
       {#if byCat.length}
         <ul class="bars">
-          {#each byCat as [cat, amt]}
+          {#each byCat as [cat, amt] (cat)}
             {@const look = catLook(cat)}
-            <li><a href="#/tx?cat={encodeURIComponent(cat)}">
+            <li animate:flip={{ duration: 320 }}><a href="#/tx?cat={encodeURIComponent(cat)}">
               <span class="avatar sm" style:--hue={look.hue}><Icon name={look.icon} size={18} /></span>
               <span class="what">
                 <span class="line"><span>{cat}</span><span class="num">{fmtIDR.format(amt)}</span></span>

@@ -1,0 +1,55 @@
+// Svelte transitions shared across pages. Svelte runs them as CSS animations,
+// and only when the element is added after its list or block first renders.
+const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false }
+const out = (t) => 1 - (1 - t) ** 4 // close to --ease-out
+
+/** a list item joining: fade in, rising a few px; i staggers the first rows of a batch */
+export function rise(node, i = 0) {
+  return {
+    delay: Math.min(i, 8) * 24,
+    duration: still.matches ? 120 : 260,
+    easing: out,
+    css: (t) => `opacity:${t}` + (still.matches ? '' : `;translate:0 ${(1 - t) * 8}px`),
+  }
+}
+
+/** a number that changed: the new value slides up into place (dir -1 slides down) */
+export function tick(node, dir = 1) {
+  return {
+    duration: still.matches ? 120 : 280,
+    easing: out,
+    css: (t) => `opacity:${t}` + (still.matches ? '' : `;translate:0 ${(1 - t) * 0.35 * dir}em`),
+  }
+}
+
+/** a month label replaced from the arrow side that was pressed (dir -1 previous, 1 next) */
+export function swap(node, dir = 1) {
+  return {
+    duration: still.matches ? 120 : 260,
+    easing: out,
+    css: (t) => `opacity:${t}` + (still.matches ? '' : `;translate:${(1 - t) * 16 * dir}px 0`),
+  }
+}
+
+/** a live transaction landing: the row opens its own space, so the list below moves instead of jumping */
+export function arrive(node, fresh) {
+  if (!fresh) return { duration: 0 }
+  if (still.matches) return { duration: 200, css: (t) => `opacity:${t}` }
+  const h = node.offsetHeight
+  return {
+    duration: 420,
+    easing: out,
+    css: (t) => `opacity:${Math.min(1, t * 2)};height:${t * h}px;overflow:hidden`,
+  }
+}
+
+/** closes a dialog.sheet after its exit transition; Svelte unmounts it on the close event */
+export function shut(dialog) {
+  if (!dialog?.open || dialog.classList.contains('closing')) return
+  dialog.classList.add('closing')
+  dialog.addEventListener('close', () => dialog.classList.remove('closing'), { once: true }) // Assets reuses its dialog
+  setTimeout(() => dialog.close(), still.matches ? 0 : 200)
+}
+
+/** Esc closes a sheet natively at once; route it through the exit instead */
+export const cancel = (e) => (e.preventDefault(), shut(e.currentTarget))

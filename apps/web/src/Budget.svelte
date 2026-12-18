@@ -6,6 +6,9 @@
   import { catLook } from './lib/look.js'
   import BudgetCard from './BudgetCard.svelte'
   import RecurringSheet from './RecurringSheet.svelte'
+  import { flip } from 'svelte/animate'
+  import { slide } from 'svelte/transition'
+  import { rise } from './lib/motion.js'
 
   const fmtDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', timeZone: 'UTC' })
   const dshort = (d) => fmtDate.format(new Date(d + 'T00:00:00Z'))
@@ -95,10 +98,10 @@
     {:else}
       <section class="card">
         <ul class="cats">
-          {#each rows.filter((r) => r.limit || r.spent) as r (r.category)}
+          {#each rows.filter((r) => r.limit || r.spent) as r, i (r.category)}
             {@const p = r.limit ? (r.spent / r.limit) * 100 : 0}
             {@const look = catLook(r.category)}
-            <li>
+            <li in:rise={i} animate:flip={{ duration: 320 }}>
               <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
               <div class="what">
                 <div class="line">
@@ -125,10 +128,10 @@
   <div class="stack">
     <div class="sec"><h2>Akan datang bulan ini</h2></div>
     <section class="card list">
-      {#each upcoming as u (u.recurring_id)}
+      {#each upcoming as u, i (u.recurring_id)}
         {@const due = u.date <= today}
         {@const look = catLook(u.category)}
-        <div class="item">
+        <div class="item" in:rise={i} out:slide={{ duration: 200 }}>
           <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
           <span class="main">
             <span class="title">{u.merchant || u.category}</span>

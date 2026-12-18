@@ -1,6 +1,7 @@
 <script>
   import { s, fmtIDR } from './lib/store.svelte.js'
   import Icon from './Icon.svelte'
+  import { tick } from './lib/motion.js'
 
   /** compact: Home version: link to the Budget page, one status line, no legend */
   let { compact = false } = $props()
@@ -35,7 +36,7 @@
       <span class="label">{left >= 0 ? 'Sisa bisa dibelanjakan' : 'Melebihi budget'}</span>
       {#if compact}<a class="link" href="#/budget">Detail<Icon name="right" size={16} /></a>{/if}
     </div>
-    <b class="big">{fmtIDR.format(Math.abs(left))}</b>
+    {#key left}<b class="big tk" in:tick>{fmtIDR.format(Math.abs(left))}</b>{/key}
     <div class="track" role="img" aria-label="Terpakai {fmtIDR.format(b.spent)}, tagihan mendatang {fmtIDR.format(b.upcoming_total)}, dari budget {fmtIDR.format(limit)}">
       <span class="spent grow" style:width="{pct(b.spent)}%"></span>
       <span class="up grow" style:width="{Math.max(0, pct(b.spent + b.upcoming_total) - pct(b.spent))}%"></span>

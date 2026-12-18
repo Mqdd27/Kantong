@@ -4,6 +4,7 @@
   import MonthBar from './MonthBar.svelte'
   import Icon from './Icon.svelte'
   import { catLook } from './lib/look.js'
+  import { slide } from 'svelte/transition'
 
   let { open } = $props()
   const pending = $derived(s.txs.filter((t) => t.needs_review))
@@ -32,7 +33,7 @@
 
 {#each pending as tx (tx.id)}
   {@const look = catLook(tx.category)}
-  <article class="card">
+  <article class="card" out:slide={{ duration: 200 }}>
     <button class="head" onclick={() => open(tx)}>
       <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
       <span class="main">

@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte'
+  import { shut, cancel } from './lib/motion.js'
   import { s, fmtNum, CURRENCIES, DAYS, MONTHS, act, loadAssets } from './lib/store.svelte.js'
 
   /** rec = undefined → add, otherwise edit */
@@ -37,14 +38,14 @@
     e.preventDefault()
     const body = { type, category, merchant, currency, freq, next_date: next, auto, note, account, to_account: type === 'transfer' ? toAccount : '', amount: foreign ? 0 : amount, mask: freq === 'yearly' ? 0 : mask }
     if (foreign) body.orig_amount = Number(orig)
-    if (await act(rec ? `/recurring/${rec.id}` : '/recurring', rec ? 'PATCH' : 'POST', body)) dialog.close()
+    if (await act(rec ? `/recurring/${rec.id}` : '/recurring', rec ? 'PATCH' : 'POST', body)) shut(dialog)
   }
   async function del() {
-    if (await act(`/recurring/${rec.id}`, 'DELETE')) dialog.close()
+    if (await act(`/recurring/${rec.id}`, 'DELETE')) shut(dialog)
   }
 </script>
 
-<dialog class="sheet" bind:this={dialog} onclose={onclose} onclick={(e) => e.target === dialog && dialog.close()}>
+<dialog class="sheet" bind:this={dialog} oncancel={cancel} onclose={onclose} onclick={(e) => e.target === dialog && shut(dialog)}>
   <form onsubmit={save}>
     <h2>{rec ? 'Edit transaksi berulang' : 'Transaksi berulang baru'}</h2>
     <div class="types seg">
@@ -119,7 +120,7 @@
     <label>Catatan <input bind:value={note} autocomplete="off" /></label>
     <div class="actions">
       {#if rec}<button type="button" class="danger" onclick={del}>Hapus</button>{/if}
-      <button type="button" onclick={() => dialog.close()}>Batal</button>
+      <button type="button" onclick={() => shut(dialog)}>Batal</button>
       <button class="primary">Simpan</button>
     </div>
   </form>

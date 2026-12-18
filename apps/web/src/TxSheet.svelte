@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte'
+  import { shut, cancel } from './lib/motion.js'
   import { api } from './lib/api.js'
   import { s, fmtNum, fmtIDR, CURRENCIES, jakartaLocal, createTx, updateTx, deleteTx, addRule, loadAssets, act, addCategory, sendReceipt } from './lib/store.svelte.js'
   import Icon from './Icon.svelte'
@@ -94,12 +95,12 @@
     if (corrected && always) addRule(merchant, type, category)
     if (tx) updateTx(tx.id, { ...fields, needs_review: false })
     else createTx({ ...fields, source: 'manual' })
-    dialog.close()
+    shut(dialog)
   }
 
   function del() {
     deleteTx(tx.id)
-    dialog.close()
+    shut(dialog)
   }
 
   // ---- split: one payment over several categories (IDR in/out only) ----
@@ -117,7 +118,7 @@
   const left = $derived(total - parts.reduce((n, p) => n + num(p.amount), 0))
   const typeAmount = (p, e) => { const n = e.currentTarget.value.replace(/\D/g, ''); p.amount = n ? fmtNum.format(Number(n)) : '' }
   async function sendSplit(list) {
-    if (await act(`/transactions/${tx.id}/split`, 'POST', { parts: list })) dialog.close()
+    if (await act(`/transactions/${tx.id}/split`, 'POST', { parts: list })) shut(dialog)
   }
   function saveSplit(e) {
     e.preventDefault()
@@ -126,7 +127,7 @@
   const merge = () => sendSplit([{ category: group[0].category, amount: total, note: group[0].note }])
 </script>
 
-<dialog class="sheet" bind:this={dialog} onclose={onclose} onclick={(e) => e.target === dialog && dialog.close()}>
+<dialog class="sheet" bind:this={dialog} oncancel={cancel} onclose={onclose} onclick={(e) => e.target === dialog && shut(dialog)}>
   {#if splitting}
   <form onsubmit={saveSplit}>
     <h2>Split · {tx.merchant || tx.category} {fmtIDR.format(total)}</h2>
@@ -160,7 +161,7 @@
         <span class="avatar sm chip"><Icon name="receipt" size={18} /></span>
         <span class="txt"><b>Foto struk</b><span>Hermes yang mencatat untukmu</span></span>
         <Icon name="right" size={18} />
-        <input type="file" accept="image/*" onchange={(e) => { const f = e.currentTarget.files[0]; if (f) { dialog.close(); sendReceipt(f) } }} />
+        <input type="file" accept="image/*" onchange={(e) => { const f = e.currentTarget.files[0]; if (f) { shut(dialog); sendReceipt(f) } }} />
       </label>
       <p class="or" aria-hidden="true">atau isi manual</p>
     {/if}
@@ -265,7 +266,7 @@
     <div class="actions">
       {#if tx}<button type="button" class="danger" onclick={del}>Hapus</button>{/if}
       {#if canSplit}<button type="button" onclick={startSplit}>{tx.split_of ? `Split (${group.length})` : 'Split'}</button>{/if}
-      <button type="button" onclick={() => dialog.close()}>Batal</button>
+      <button type="button" onclick={() => shut(dialog)}>Batal</button>
       <button class="primary" disabled={foreign ? !(orig > 0) : !amount}>Simpan</button>
     </div>
   </form>

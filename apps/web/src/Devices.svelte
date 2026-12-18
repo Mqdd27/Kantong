@@ -1,5 +1,6 @@
 <script>
   import { loadSessions, endSession, revokeOthers, logout, deviceName, deviceIcon, fmtShort, loadMe, saveTelegram, changePassword } from './lib/store.svelte.js'
+  import { slide } from 'svelte/transition'
   import PageHead from './PageHead.svelte'
   import Icon from './Icon.svelte'
   import { api } from './lib/api.js'
@@ -213,7 +214,7 @@
 <h2 class="sec">Sesi aktif lain</h2>
 <section class="card list">
   {#each others as x (x.id)}
-    <div class="row">
+    <div class="row" out:slide={{ duration: 200 }}>
       {@render device(x)}
       <button class="danger" disabled={busy} onclick={() => run(() => endSession(x))}>Keluarkan</button>
     </div>

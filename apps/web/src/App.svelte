@@ -11,6 +11,7 @@
   import Calendar from './Calendar.svelte'
   import TxSheet from './TxSheet.svelte'
   import { api } from './lib/api.js'
+  import { fade } from 'svelte/transition'
 
   // "#/tx?cat=Makan": route is the part before "?", the rest are page params
   let hash = $state(location.hash.slice(1))
@@ -128,8 +129,8 @@
   {/if}
 {/if}
 
-{#if s.error}<div class="toast" role="alert">{s.error}</div>
-{:else if s.receipt}<div class="toast note" role="status">{s.receipt}</div>{/if}
+{#if s.error}<div class="toast" role="alert" out:fade={{ duration: 150 }}>{s.error}</div>
+{:else if s.receipt}<div class="toast note" role="status" out:fade={{ duration: 150 }}>{s.receipt}</div>{/if}
 
 <style>
   main {
@@ -163,6 +164,22 @@
   .tabs a[aria-current='page'] {
     color: var(--accent);
     font-weight: 650;
+  }
+  /* links get the same press acknowledgment as buttons, carried by the icon so the label stays put */
+  .tabs a {
+    transition: color var(--t-state);
+  }
+  .tabs a :global(svg) {
+    transition: scale var(--t-press) var(--ease-out);
+  }
+  .tabs a:active :global(svg) {
+    scale: 0.88;
+  }
+  .add :global(svg) {
+    transition: rotate var(--t-state) var(--ease-out);
+  }
+  .add:active :global(svg) {
+    rotate: 90deg;
   }
   .add {
     justify-self: center;
@@ -247,6 +264,13 @@
     text-decoration: none;
     font-size: 15px;
     font-weight: 500;
+    transition:
+      color var(--t-state),
+      background-color var(--t-state),
+      scale var(--t-press) var(--ease-out);
+  }
+  aside nav a:active {
+    scale: 0.98;
   }
   aside nav .out {
     border: 0;
@@ -319,6 +343,12 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .tabs a:active :global(svg),
+    .add:active :global(svg),
+    aside nav a:active {
+      scale: none;
+      rotate: none;
+    }
     @keyframes toast-in {
       from {
         opacity: 0;

@@ -35,6 +35,9 @@
   --t-state: 180ms;
   --t-bar: 420ms; /* budget and category bars easing to a new value */
   --t-sheet: 340ms;
+  --t-exit: 200ms; /* leaving is faster than arriving */
+  --t-page: 220ms;
+  --ease-in: cubic-bezier(0.32, 0, 0.67, 0);
   color-scheme: light;
 }
 
@@ -182,7 +185,7 @@ dialog.sheet {
 dialog.sheet::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
-/* entrance only: Svelte unmounts the dialog on close, and a fast exit reads as done */
+/* entrance eases in; the exit (.closing, set by shut() in lib/motion.js) is quicker and accelerates away */
 dialog.sheet[open] {
   transition:
     translate var(--t-sheet) var(--ease-out),
@@ -199,7 +202,20 @@ dialog.sheet[open]::backdrop {
     background-color: rgb(0 0 0 / 0);
   }
 }
+dialog.sheet.closing {
+  translate: 0 100%;
+  transition-duration: var(--t-exit);
+  transition-timing-function: var(--ease-in);
+}
+dialog.sheet.closing::backdrop {
+  background-color: rgb(0 0 0 / 0);
+  transition-duration: var(--t-exit);
+}
 @media (min-width: 900px) {
+  dialog.sheet.closing {
+    translate: 0 12px;
+    opacity: 0;
+  }
   dialog.sheet {
     max-width: 480px;
     margin: auto;
@@ -217,12 +233,32 @@ dialog.sheet[open]::backdrop {
   }
 }
 
-/* bars that track money: animate the change, not the first paint */
+/* bars that track money: fill from empty when they appear, then ease to each new value.
+   An animation outranks the inline width, so the keyframe needs no !important. */
 .grow {
   transition:
     width var(--t-bar) var(--ease-out),
     left var(--t-bar) var(--ease-out),
     background-color var(--t-state);
+  animation: fill calc(var(--t-bar) * 1.5) var(--ease-out) backwards;
+}
+@keyframes fill {
+  from {
+    width: 0;
+    left: 0;
+  }
+}
+
+/* a page arriving from the tab bar or sidebar: its top-level blocks settle in */
+main > :not(.demo) {
+  animation: page-in var(--t-page) var(--ease-out) backwards;
+}
+/* starts part-way visible: the old page is already gone, so a fade from 0 would read as a blank flash */
+@keyframes page-in {
+  from {
+    opacity: 0.35;
+    translate: 0 6px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -231,6 +267,15 @@ dialog.sheet[open]::backdrop {
   }
   .grow {
     transition: background-color var(--t-state);
+    animation: none;
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0.35;
+    }
+  }
+  dialog.sheet.closing {
+    translate: none;
   }
   @starting-style {
     dialog.sheet[open] {
@@ -286,6 +331,10 @@ h3 {
 .num {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+/* an amount that ticks to a new value (tick in lib/motion.js) moves, so it needs a box */
+.tk {
+  display: inline-block;
 }
 .card {
   background: var(--surface);

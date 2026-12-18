@@ -7,6 +7,7 @@
   import TxRow from './TxRow.svelte'
   import ViewToggle from './ViewToggle.svelte'
   import Icon from './Icon.svelte'
+  import { rise, tick } from './lib/motion.js'
 
   let { open, cat } = $props()
 
@@ -96,16 +97,16 @@
   {#if !found}<ReviewAlert />{/if}
 
   <section class="card summary">
-    <div><span>Masuk</span><b class="num pos">{fmtIDR.format(inSum)}</b></div>
-    <div><span>Keluar</span><b class="num">{fmtIDR.format(outSum)}</b></div>
-    <div><span>{found ? 'Bersih' : 'Selisih'}</span><b class="num">{signed(inSum - outSum)}</b></div>
+    <div><span>Masuk</span>{#key inSum}<b class="num tk pos" in:tick>{fmtIDR.format(inSum)}</b>{/key}</div>
+    <div><span>Keluar</span>{#key outSum}<b class="num tk" in:tick>{fmtIDR.format(outSum)}</b>{/key}</div>
+    <div><span>{found ? 'Bersih' : 'Selisih'}</span>{#key inSum - outSum}<b class="num tk" in:tick>{signed(inSum - outSum)}</b>{/key}</div>
   </section>
   {#if found}
     <p class="hits">{found.length}{found.length === 200 ? '+' : ''} hasil di semua bulan</p>
   {/if}
 
-  {#each days as g (g.day)}
-    <section class="card list">
+  {#each days as g, i (g.day)}
+    <section class="card list" in:rise={i}>
       <h3>
         <span>{fmtDay.format(new Date(g.day + 'T12:00:00+07:00'))}{found ? ' ' + g.day.slice(0, 4) : ''}</span>
         <span class="num">{signed(net(g.txs))}</span>

@@ -1,5 +1,7 @@
 <script>
   import { api } from './lib/api.js'
+  import { slide } from 'svelte/transition'
+  import { rise } from './lib/motion.js'
   import { s, act, editRule, renameCategory, deleteCategory, addCategory } from './lib/store.svelte.js'
   import { catLook } from './lib/look.js'
   import PageHead from './PageHead.svelte'
@@ -71,7 +73,7 @@
 <section class="card list">
   {#each mine as c (c.id)}
     {@const look = catLook(c.name)}
-    <div class="row">
+    <div class="row" in:rise out:slide={{ duration: 200 }}>
       <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
       {#if renaming === c.id}
         <form class="rename" onsubmit={(e) => (e.preventDefault(), saveRename(c))}>
@@ -125,7 +127,7 @@
 <section class="card list">
 {#each rules as r (r.id)}
   {@const look = catLook(r.category)}
-  <div class="row">
+  <div class="row" in:rise out:slide={{ duration: 200 }}>
     <span class="avatar" style:--hue={look.hue}><Icon name={look.icon} /></span>
     <span class="main"><b>{r.pattern}</b><span class="muted">{r.type === 'in' ? 'Masuk' : r.type === 'out' ? 'Keluar' : 'Transfer'} · {r.category}</span></span>
     <button class="edit" onclick={() => (editing = editing === r.id ? null : r.id)}>{editing === r.id ? 'Batal' : 'Ubah'}</button>
