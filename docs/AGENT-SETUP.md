@@ -168,9 +168,10 @@ Full reference: [hermes-email.md](hermes-email.md). Summary of what you do:
 
 ```sh
 cd /opt/Kantong
-cp -R hermes/finance-assets hermes/finance-receipt ~/.hermes/skills/
+cp -R hermes/finance-assets hermes/finance-receipt hermes/kantong-recap ~/.hermes/skills/
 python3 ~/.hermes/skills/finance-assets/scripts/assets.py      # prints assets, one JSON per line (empty on a new install)
 python3 ~/.hermes/skills/finance-receipt/scripts/receipt.py    # prints categories and rules
+python3 ~/.hermes/skills/kantong-recap/scripts/recap.py        # prints today's spending recap
 ```
 
 Restart Hermes if it doesn't see the new skills. References: [hermes-assets.md](hermes-assets.md), [hermes-receipt.md](hermes-receipt.md).
