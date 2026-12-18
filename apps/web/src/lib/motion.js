@@ -6,7 +6,7 @@ const out = (t) => 1 - (1 - t) ** 4 // close to --ease-out
 /** a list item joining: fade in, rising a few px; i staggers the first rows of a batch */
 export function rise(node, i = 0) {
   return {
-    delay: Math.min(i, 8) * 24,
+    delay: Math.min(Number(i) || 0, 8) * 24, // a bare in:rise passes no index
     duration: still.matches ? 120 : 260,
     easing: out,
     css: (t) => `opacity:${t}` + (still.matches ? '' : `;translate:0 ${(1 - t) * 8}px`),

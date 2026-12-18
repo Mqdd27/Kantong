@@ -131,7 +131,7 @@
     {#if aiErr}<p class="hint err" role="alert">{aiErr}</p>{/if}
 
     {#if proposal && !editing}
-      <section class="card proposal">
+      <section class="card proposal" in:rise out:slide={{ duration: 200 }}>
         <h3><Icon name="sparkle" size={16} />Usulan AI</h3>
         {#if view.hide}
           <p class="hint">Alasan disembunyikan karena nominal disembunyikan.</p>
