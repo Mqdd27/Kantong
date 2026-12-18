@@ -38,6 +38,7 @@ type config struct {
 	tgAPI, tgToken, tgChat                                                                 string // Telegram notifications; off when token/chat empty
 	insecureCookie                                                                         bool   // COOKIE_SECURE=false: allow login over plain HTTP (no PWA install/push then)
 	hermesURL, hermesKey, chatModels                                                       string // AI chat via Hermes; off when the URL is empty
+	dailyRecap                                                                             string // DAILY_RECAP: "HH:MM" WIB for the Telegram recap, "off" to disable
 }
 
 type app struct {
@@ -71,6 +72,7 @@ func main() {
 		hermesURL:      os.Getenv("HERMES_API_URL"),
 		hermesKey:      os.Getenv("HERMES_API_KEY"),
 		chatModels:     os.Getenv("CHAT_MODELS"),
+		dailyRecap:     env("DAILY_RECAP", "21:00"),
 	}
 	if cfg.apiToken == "" || len(cfg.sessionSecret) < 32 {
 		slog.Error("API_TOKEN and SESSION_SECRET (>=32 chars) are required")
@@ -93,6 +95,9 @@ func main() {
 	}
 	go a.snapshotLoop(ctx)
 	go a.backupLoop(ctx)
+	if cfg.dailyRecap != "off" {
+		go a.recapLoop(ctx, cfg.dailyRecap)
+	}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -223,6 +228,8 @@ func (a *app) routes() http.Handler {
 	api.HandleFunc("DELETE /api/chat/{id}", a.deleteChatSession)
 	api.HandleFunc("POST /api/insight", a.postInsight)
 	api.HandleFunc("POST /api/receipt", a.postReceipt)
+	api.HandleFunc("GET /api/recap", a.getRecap)
+	api.HandleFunc("POST /api/recap/send", a.postRecapSend)
 	api.HandleFunc("GET /api/push", a.getPush)
 	api.HandleFunc("POST /api/push", a.postPush)
 	api.HandleFunc("DELETE /api/push", a.deletePush)

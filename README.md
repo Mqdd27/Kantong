@@ -77,7 +77,7 @@ Skill agent-nya ([Hermes](https://github.com/NousResearch/hermes-agent)) ada di 
   <sub>Pencatatan Asset (keluar/masuk/revisi) dapat dilakukan secara langsung lewat telegram</sub>
 </p>
 
-Skill kedua, [`hermes/finance-assets`](hermes/finance-assets), mengisi aset dari screenshot portofolio yang kamu kirim ke Hermes di Telegram. Panduannya ada di **[docs/hermes-assets.md](docs/hermes-assets.md)**. Skill ketiga, [`hermes/finance-receipt`](hermes/finance-receipt), mencatat transaksi dari foto struk belanja: **[docs/hermes-receipt.md](docs/hermes-receipt.md)**. Skill keempat, [`hermes/kantong-onboard`](hermes/kantong-onboard), mendaftarkan orang lain lewat chat. Orang itu mendapat akun Kantong, profile Hermes, dan route di bot yang sama: **[docs/hermes-email.md](docs/hermes-email.md)** bagian 8.
+Skill kedua, [`hermes/finance-assets`](hermes/finance-assets), mengisi aset dari screenshot portofolio yang kamu kirim ke Hermes di Telegram. Panduannya ada di **[docs/hermes-assets.md](docs/hermes-assets.md)**. Skill ketiga, [`hermes/finance-receipt`](hermes/finance-receipt), mencatat transaksi dari foto struk belanja: **[docs/hermes-receipt.md](docs/hermes-receipt.md)**. Skill keempat, [`hermes/kantong-onboard`](hermes/kantong-onboard), mendaftarkan orang lain lewat chat. Skill [`hermes/kantong-recap`](hermes/kantong-recap) menjawab "rekap hari ini/kemarin" di chat, dari data yang sama dengan rekap harian otomatis. Orang itu mendapat akun Kantong, profile Hermes, dan route di bot yang sama: **[docs/hermes-email.md](docs/hermes-email.md)** bagian 8.
 
 ## Jalanin
 
@@ -95,6 +95,7 @@ curl http://127.0.0.1:8080/healthz   # -> ok
 | `HOST_BIND` / `HOST_PORT` | `127.0.0.1` / `8080` | Alamat & port yang di-publish compose |
 | `COOKIE_SECURE` | `true` | Set `false` hanya kalau diakses lewat HTTP biasa (tanpa HTTPS, PWA tidak bisa di-install) |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | – | Notifikasi transaksi dari email untuk akun pertama; kosong = mati. Akun lain cukup mengisi chat ID-nya di **Akun & perangkat** untuk memakai bot ini, atau menghubungkan bot sendiri (token disimpan terenkripsi dengan kunci dari `SESSION_SECRET`; mengganti `SESSION_SECRET` berarti bot harus dihubungkan ulang) |
+| `DAILY_RECAP` | `21:00` | Jam (WIB) rekap harian ke Telegram tiap akun: total keluar vs rata-rata 30 hari, kategori terbesar, budget bulan ini, dan saran (dari Hermes kalau `HERMES_API_URL` diisi, kalau tidak dari aturan sederhana). Hari tanpa transaksi tidak dikirim. `off` = mati |
 | `FX_URL` | `https://api.frankfurter.dev` | Sumber kurs |
 | `GOLD_URL` | `https://api.gold-api.com` | Harga emas spot (aset mata uang `XAU` = gram) |
 | `CRYPTO_URL` | `https://indodax.com` | Harga kripto dalam IDR (ticker Indodax, aset kripto dengan kode koin mis. `BTC`) |
