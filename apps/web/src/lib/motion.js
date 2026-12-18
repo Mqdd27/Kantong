@@ -31,6 +31,16 @@ export function swap(node, dir = 1) {
   }
 }
 
+/** a chat bubble just sent or answered: grows from its tail corner (set transform-origin in CSS) */
+export function pop(node, live) {
+  if (!live) return { duration: 0 }
+  return {
+    duration: still.matches ? 150 : 300,
+    easing: out,
+    css: (t) => `opacity:${Math.min(1, t * 1.6)}` + (still.matches ? '' : `;scale:${0.9 + 0.1 * t};translate:0 ${(1 - t) * 10}px`),
+  }
+}
+
 /** a live transaction landing: the row opens its own space, so the list below moves instead of jumping */
 export function arrive(node, fresh) {
   if (!fresh) return { duration: 0 }

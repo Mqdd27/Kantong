@@ -7,6 +7,7 @@
   import ChatHistory from './ChatHistory.svelte'
   import ModelPill from './ModelPill.svelte'
   import { chatTitle, short, startSession } from './lib/chat.js'
+  import { pop } from './lib/motion.js'
 
   let messages = $state([])
   let sessions = $state([])
@@ -26,6 +27,8 @@
   })
   let error = $state('')
   let end
+  // bubbles that pop in: the one just sent and Hermes' answer, not a whole chat being opened
+  const live = new Set(['pending'])
 
   const scroll = () => tick().then(() => end?.scrollIntoView({ block: 'end' }))
   api('/chat')
@@ -66,6 +69,7 @@
     scroll()
     try {
       const r = await api('/chat', { method: 'POST', body: { text: q, model, session_id: current } })
+      for (const m of r.messages) if (m.role === 'assistant') live.add(m.id)
       messages.splice(-1, 1, ...r.messages)
       sessions = [r.session, ...sessions.filter((c) => c.id !== r.session.id)]
       if (!current) {
@@ -117,7 +121,7 @@
 
 <section class="log" aria-live="polite">
   {#each messages as m (m.id)}
-    <div class="msg {m.role}">
+    <div class="msg {m.role}" in:pop={live.has(m.id)}>
       <p>{@html rich(m.text)}</p>
       {#if m.created_at}<time>{fmtTime.format(new Date(m.created_at))}{#if m.model}{' · '}{short(m.model)}{/if}</time>{/if}
     </div>
@@ -131,7 +135,7 @@
     </div>
   {/each}
   {#if busy}
-    <div class="msg assistant typing">
+    <div class="msg assistant typing" in:pop={true}>
       <p>
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="shimmer" role="status">Hermes{#if model}{' '}({short(model)}){/if} sedang melihat datamu…</span>
@@ -270,6 +274,10 @@
   .user {
     justify-self: end;
     justify-items: end;
+    transform-origin: bottom right; /* a bubble grows from its tail (pop in lib/motion.js) */
+  }
+  .assistant {
+    transform-origin: bottom left;
   }
   .user p {
     background: var(--accent);

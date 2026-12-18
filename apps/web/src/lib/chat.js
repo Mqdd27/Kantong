@@ -14,8 +14,10 @@ export function groupChats(sessions, find = '', now = new Date()) {
   for (const c of sessions) {
     if (!c.title.toLowerCase().includes(q)) continue
     const l = label(c.updated_at)
-    if (out.at(-1)?.label !== l) out.push({ label: l, items: [] })
-    out.at(-1).items.push(c)
+    // join an existing group: a session moved to the top can leave the rest out of date order
+    let g = out.find((x) => x.label === l)
+    if (!g) out.push((g = { label: l, items: [] }))
+    g.items.push(c)
   }
   return out
 }
