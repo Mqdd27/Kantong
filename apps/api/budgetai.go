@@ -16,8 +16,8 @@ import (
 
 // "Atur dengan AI" on the Budget page. Like the Analytics insight, the server builds the
 // numbers itself (income, spending per category, recurring bills, investment returns, debts),
-// Hermes only answers with a JSON proposal, and nothing is saved: the page fills its edit
-// form with the proposal and the user saves (or changes) it there.
+// Hermes only answers with a JSON proposal, and nothing is saved here: the page shows it next
+// to the current limits and the user accepts, edits, or dismisses it.
 
 const budgetAIMonths = 3 // spending history: the full months before the one being budgeted
 

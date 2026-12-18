@@ -46,27 +46,46 @@
     aiNotes = null
   }
 
-  // "Atur dengan AI": Hermes proposes limits from income, spending, bills, returns and debts;
-  // they only fill the edit form, so nothing changes until the user checks them and taps Simpan
+  // "Atur dengan AI": Hermes proposes limits from income, spending, bills, returns and debts.
+  // The proposal is shown next to the current limits; the user picks which lines to accept
+  // (Terima saves them, Ubah dulu puts them in the edit form) or dismisses it. Nothing changes otherwise.
   let aiBusy = $state(false)
   let aiErr = $state('')
-  let aiNotes = $state(null) // notes of the proposal shown in the form, null = none
+  let aiNotes = $state(null) // notes shown in the edit form after "Ubah dulu", null = none
+  let proposal = $state(null) // { month, notes, lines: [{ key, label, now, next }] }
+  let pick = $state({}) // key -> accepted
   async function askAI() {
     aiBusy = true
     aiErr = ''
     try {
       const r = await api('/budget/suggest', { method: 'POST', body: { month: s.month } })
-      if (!editing) startEdit()
-      const f = (n) => (n ? fmtNum.format(n) : '')
-      draft[''] = f(r.overall)
-      for (const [k, v] of Object.entries(r.categories)) if (k in draft) draft[k] = f(v)
-      aiNotes = r.notes
+      const lines = [{ key: '', label: 'Total bulanan', now: s.budget?.overall ?? 0, next: r.overall }]
+      for (const row of rows)
+        if (row.category in r.categories) lines.push({ key: row.category, label: row.category, now: row.limit ?? 0, next: r.categories[row.category] })
+      const changed = lines.filter((l) => l.now !== l.next)
+      proposal = { month: r.month, notes: r.notes, lines: changed }
+      pick = Object.fromEntries(changed.map((l) => [l.key, true]))
     } catch (e) {
       aiErr = e.message
     } finally {
       aiBusy = false
     }
   }
+  const picked = $derived(proposal?.lines.filter((l) => pick[l.key]) ?? [])
+  async function acceptAI() {
+    for (const l of picked) await setBudget(l.key, l.next)
+    proposal = null
+  }
+  function editAI() {
+    startEdit()
+    for (const l of picked) draft[l.key] = l.next ? fmtNum.format(l.next) : ''
+    aiNotes = proposal.notes
+    proposal = null
+  }
+  // a proposal belongs to the month it was made for
+  $effect(() => {
+    if (proposal && proposal.month !== s.month) proposal = null
+  })
   const catTotal = $derived(Object.entries(draft).reduce((n, [k, v]) => (k ? n + num(v) : n), 0))
 
   let sheet = $state(null) // null closed, {} new, {rec} edit
@@ -99,7 +118,7 @@
         </span>
       {:else}
         <span class="btns">
-          {#if s.chat}
+          {#if s.chat && !proposal}
             <button onclick={askAI} disabled={aiBusy}><Icon name="sparkle" size={16} />{aiBusy ? 'AI menghitung…' : 'Atur dengan AI'}</button>
           {/if}
           <button onclick={startEdit}>Atur budget</button>
@@ -108,19 +127,50 @@
     </div>
     {#if aiErr}<p class="hint err" role="alert">{aiErr}</p>{/if}
 
+    {#if proposal && !editing}
+      <section class="card proposal">
+        <h3><Icon name="sparkle" size={16} />Usulan AI</h3>
+        {#if view.hide}
+          <p class="hint">Alasan disembunyikan karena nominal disembunyikan.</p>
+        {:else if proposal.notes.length}
+          <ul class="notes">{#each proposal.notes as n, i (i)}<li>{n}</li>{/each}</ul>
+        {/if}
+        {#if proposal.lines.length}
+          <p class="hint">Centang yang mau dipakai. Yang tidak dicentang tetap seperti sekarang.</p>
+          {#each proposal.lines as l (l.key)}
+            <label class="pline" class:total={l.key === ''}>
+              <input type="checkbox" bind:checked={pick[l.key]} />
+              <span class="plabel">{l.label}</span>
+              <span class="num pnums">
+                <span class="muted">{l.now ? fmtIDR.format(l.now) : 'tanpa batas'}</span>
+                → <b>{l.next ? fmtIDR.format(l.next) : 'tanpa batas'}</b>
+              </span>
+            </label>
+          {/each}
+        {:else}
+          <p class="hint">Budget kamu sudah sama dengan usulan AI.</p>
+        {/if}
+        <div class="btns pbtns">
+          <button onclick={() => (proposal = null)}>Abaikan</button>
+          {#if proposal.lines.length}
+            <button onclick={editAI} disabled={!picked.length}>Ubah dulu</button>
+            <button class="primary" onclick={acceptAI} disabled={!picked.length}>Terima{picked.length < proposal.lines.length ? ` (${picked.length})` : ''}</button>
+          {/if}
+        </div>
+      </section>
+    {/if}
+
     {#if editing}
       <section class="card">
         {#if aiNotes}
           <div class="ai">
-            <b>Usulan AI</b> · cek dan ubah angkanya kalau kurang cocok, lalu Simpan.
+            <b>Usulan AI</b> · ubah angkanya kalau kurang cocok, lalu Simpan.
             {#if view.hide}
               <p class="hint">Alasan disembunyikan karena nominal disembunyikan.</p>
             {:else if aiNotes.length}
               <ul>{#each aiNotes as n, i (i)}<li>{n}</li>{/each}</ul>
             {/if}
           </div>
-        {:else if s.chat}
-          <button class="sm aibtn" onclick={askAI} disabled={aiBusy}><Icon name="sparkle" size={14} />{aiBusy ? 'AI menghitung…' : 'Isi dengan usulan AI'}</button>
         {/if}
         <p class="hint">Berlaku mulai bulan ini dan seterusnya sampai diubah. Kosongkan untuk menghapus.</p>
         <label class="edit overall">
@@ -269,11 +319,52 @@
   .ai .hint {
     margin: 6px 0 0;
   }
-  .aibtn {
+  .proposal h3 {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-bottom: 10px;
+    gap: 6px;
+    margin: 0 0 8px;
+  }
+  .notes {
+    margin: 0 0 12px;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .pline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+  }
+  .pline input {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    padding: 0;
+  }
+  .pline.total {
+    font-weight: 600;
+  }
+  .plabel {
+    flex: 1;
+    min-width: 0;
+  }
+  .pnums {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .pnums .muted {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .pbtns {
+    justify-content: flex-end;
+    margin-top: 12px;
+    flex-wrap: wrap;
   }
   .edit {
     display: grid;
