@@ -24,7 +24,8 @@ const budgetAIMonths = 3 // spending history: the full months before the one bei
 const budgetAIPrompt = `Pesan ini dari tombol "AI Budgeting" di halaman Budget web app Kantong (money manager milik pemilikmu), bukan dari Telegram.
 Tugasmu: susun usulan budget bulanan (total dan per kategori pengeluaran) dari ringkasan angka di bawah: pemasukan, pengeluaran per kategori beberapa bulan terakhir, tagihan dan pemasukan rutin, perkiraan return investasi, dan utang.
 Pedoman:
-- Total budget tidak melebihi perkiraan pemasukan per bulan (pemasukan rata-rata + pemasukan rutin + return investasi), dan sisakan ruang untuk menabung/investasi; kalau ada utang, sisakan juga untuk mencicilnya.
+- Total budget tidak melebihi perkiraan pemasukan per bulan (pemasukan rata-rata + pemasukan rutin + return investasi), dan sisakan ruang untuk menabung/investasi; kalau ada utang, sisakan juga untuk mencicilnya. Kecuali ringkasan memuat "PERHATIAN" bahwa pemasukan belum lengkap: patok ke pengeluaran nyata, jangan dipangkas karena angka pemasukan.
+- Bulan yang ditandai "berjalan" sudah diproyeksikan ke sebulan penuh; itu data terbaru, beri bobot lebih.
 - Kategori yang punya tagihan rutin minimal sebesar tagihan rutinnya.
 - Mulai dari rata-rata pengeluaran nyata per kategori, lalu turunkan kategori yang boros secara realistis (bukan drastis).
 - Kategori "di luar total" tidak dihitung ke total; isi hanya kalau perlu.
@@ -48,8 +49,10 @@ type budgetAICat struct {
 
 type budgetAIData struct {
 	Month      string
-	History    []insightMonth
-	Overall    int64 // current effective overall limit, 0 = none
+	History    []insightMonth // full months before Month, plus the current month (projected) when it has enough days
+	Partial    string         // the month in History that is still running, "" if none
+	Day, Days  int            // of Partial: days elapsed and days in the month
+	Overall    int64          // current effective overall limit, 0 = none
 	Cats       []budgetAICat
 	RecIn      int64 // recurring income per month
 	Returns    int64 // estimated investment return per month (gross)
@@ -77,7 +80,10 @@ func (x Recurring) perMonth() float64 {
 	}
 }
 
-func (a *app) budgetAIData(ctx context.Context, uid int64, month string) (budgetAIData, error) {
+// budgetAIMinDays: a running month counts only after this many days, so one early bill isn't projected to a month.
+const budgetAIMinDays = 7
+
+func (a *app) budgetAIData(ctx context.Context, uid int64, month string, now time.Time) (budgetAIData, error) {
 	d := budgetAIData{Month: month}
 	t, err := time.Parse("2006-01", month)
 	if err != nil {
@@ -85,6 +91,32 @@ func (a *app) budgetAIData(ctx context.Context, uid int64, month string) (budget
 	}
 	if d.History, err = a.insightData(uid, t.AddDate(0, -1, 0).Format("2006-01"), budgetAIMonths); err != nil {
 		return d, err
+	}
+	// the running month is the freshest data: when budgeting it, add it; when it is already in the
+	// history (budgeting next month), it is partial. Either way project spending to a full month.
+	now = now.In(wib)
+	cur := now.Format("2006-01")
+	if month == cur {
+		m, err := a.insightData(uid, cur, 1)
+		if err != nil {
+			return d, err
+		}
+		d.History = append(d.History, m...)
+	}
+	if i := slices.IndexFunc(d.History, func(m insightMonth) bool { return m.Month == cur }); i >= 0 {
+		d.Day, d.Days = now.Day(), time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, wib).Day()
+		if d.Day < budgetAIMinDays {
+			d.History = slices.Delete(d.History, i, i+1)
+		} else {
+			d.Partial = cur
+			m := &d.History[i]
+			f := float64(d.Days) / float64(d.Day)
+			scale := func(v int64) int64 { return int64(math.Round(float64(v) * f)) }
+			m.Spend, m.Save = scale(m.Spend), scale(m.Save) // income stays as recorded: a salary comes once a month
+			for c, v := range m.ByCat {
+				m.ByCat[c] = scale(v)
+			}
+		}
 	}
 
 	byName := map[string]*budgetAICat{}
@@ -181,16 +213,24 @@ func budgetAISummary(d budgetAIData) string {
 	}
 	fmt.Fprintf(&b, "Riwayat %s sampai %s (%d bulan, berisi data: %d):\n", ms[0].Month, ms[len(ms)-1].Month, len(ms), withData)
 	for _, m := range ms {
-		fmt.Fprintf(&b, "- %s: masuk %s, keluar %s, investasi %s\n", m.Month, rupiah(m.In), rupiah(m.Spend), rupiah(m.Save))
+		note := ""
+		if m.Month == d.Partial {
+			note = fmt.Sprintf(" (berjalan, %d dari %d hari: keluar dan investasi diproyeksikan ke sebulan penuh, masuk apa adanya)", d.Day, d.Days)
+		}
+		fmt.Fprintf(&b, "- %s: masuk %s, keluar %s, investasi %s%s\n", m.Month, rupiah(m.In), rupiah(m.Spend), rupiah(m.Save), note)
 	}
+	n := max(withData, 1) // averages over the months that have data, so a new account isn't diluted by empty months
 	if withData > 0 {
-		fmt.Fprintf(&b, "Rata-rata per bulan berisi data: masuk %s, keluar %s, investasi %s\n", rupiah(inSum/withData), rupiah(spendSum/withData), rupiah(saveSum/withData))
+		fmt.Fprintf(&b, "Rata-rata per bulan berisi data: masuk %s, keluar %s, investasi %s\n", rupiah(inSum/n), rupiah(spendSum/n), rupiah(saveSum/n))
 	}
 
 	fmt.Fprintf(&b, "\nPemasukan rutin per bulan (transaksi berulang): %s\n", rupiah(d.RecIn))
 	fmt.Fprintf(&b, "Perkiraan return investasi per bulan (kupon/bunga/imbal hasil, sebelum pajak): %s dari aset senilai %s\n", rupiah(d.Returns), rupiah(d.Invested))
 	fmt.Fprintf(&b, "Aset lain (rekening, tunai, dll): %s\n", rupiah(d.SavingsIDR))
 	fmt.Fprintf(&b, "Total utang (kartu kredit, paylater, pinjaman): %s\n", rupiah(d.DebtIDR))
+	if est, spend := inSum/n+d.RecIn+d.Returns, spendSum/n; withData > 0 && est*10 < spend*8 {
+		fmt.Fprintf(&b, "\nPERHATIAN: perkiraan pemasukan per bulan (%s) jauh di bawah pengeluaran rata-rata (%s). Kemungkinan besar pemasukan (mis. gaji) belum dicatat lengkap di Kantong. Jangan memangkas budget karena angka pemasukan ini: patok ke pengeluaran nyata, turunkan sedikit kategori yang boros, dan sebutkan di notes bahwa pemasukan perlu dilengkapi.\n", rupiah(est), rupiah(spend))
+	}
 
 	overall := "tanpa batas"
 	if d.Overall > 0 {
@@ -204,7 +244,7 @@ func budgetAISummary(d budgetAIData) string {
 		for _, m := range ms {
 			sum += m.ByCat[name]
 		}
-		return sum / int64(len(ms))
+		return sum / n
 	}
 	sort.SliceStable(cats, func(i, j int) bool { return avg(cats[i].Name) > avg(cats[j].Name) })
 	for _, c := range cats {
@@ -218,7 +258,7 @@ func budgetAISummary(d budgetAIData) string {
 			for _, m := range ms {
 				sum += m.Save
 			}
-			avgStr = rupiah(sum / int64(len(ms)))
+			avgStr = rupiah(sum / n)
 		} else {
 			avgStr = rupiah(avg(c.Name))
 		}
@@ -284,7 +324,7 @@ func (a *app) postBudgetSuggest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "unknown model")
 		return
 	}
-	d, err := a.budgetAIData(r.Context(), userID(r), in.Month)
+	d, err := a.budgetAIData(r.Context(), userID(r), in.Month, time.Now())
 	if err != nil {
 		a.fail(w, err)
 		return
