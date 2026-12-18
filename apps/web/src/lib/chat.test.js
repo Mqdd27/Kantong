@@ -23,10 +23,11 @@ describe('groupChats', () => {
     expect(groupChats(sessions, '  BUDGET ', now).flatMap((g) => g.items.map((c) => c.id))).toEqual([5, 1]))
   test('no match gives no groups', () => expect(groupChats(sessions, 'zzz', now)).toEqual([]))
   test('empty history', () => expect(groupChats([], '', now)).toEqual([]))
-  test('out of order: one group per label', () =>
-    expect(groupChats([sessions[0], sessions[2], sessions[1]], '', now).map((g) => [g.label, g.items.map((c) => c.id)])).toEqual([
+  test('out of order: one group per label, newest group first', () =>
+    expect(groupChats([sessions[2], sessions[0], sessions[4], sessions[1]], '', now).map((g) => [g.label, g.items.map((c) => c.id)])).toEqual([
       ['Hari ini', [5, 4]],
       ['Kemarin', [3]],
+      ['Lebih lama', [1]],
     ]))
 })
 

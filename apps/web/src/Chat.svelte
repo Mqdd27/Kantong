@@ -7,7 +7,7 @@
   import ChatHistory from './ChatHistory.svelte'
   import ModelPill from './ModelPill.svelte'
   import { chatTitle, short, startSession } from './lib/chat.js'
-  import { pop } from './lib/motion.js'
+  import { pop, shut, cancel } from './lib/motion.js'
 
   let messages = $state([])
   let sessions = $state([])
@@ -46,7 +46,7 @@
   let drawer
   let find = $state('')
   function choose(id) {
-    drawer?.close()
+    shut(drawer)
     if (id !== current || !id) open(id)
   }
 
@@ -103,10 +103,10 @@
 
 <div class="chat">
 <aside class="side"><ChatHistory {sessions} {current} {busy} bind:find onchoose={choose} /></aside>
-<dialog class="drawer" bind:this={drawer} onclick={(e) => e.target === drawer && drawer.close()}>
+<dialog class="drawer" bind:this={drawer} oncancel={cancel} onclick={(e) => e.target === drawer && shut(drawer)}>
   <div class="drawer-head">
     <strong>Riwayat chat</strong>
-    <button class="icon" aria-label="Tutup" onclick={() => drawer.close()}><Icon name="left" /></button>
+    <button class="icon" aria-label="Tutup" onclick={() => shut(drawer)}><Icon name="left" /></button>
   </div>
   <ChatHistory {sessions} {current} {busy} bind:find onchoose={choose} />
 </dialog>
@@ -219,9 +219,25 @@
   .drawer::backdrop {
     background: rgb(0 0 0 / 0.45);
   }
+  .drawer[open]::backdrop {
+    transition: background-color var(--t-sheet) var(--ease-out);
+  }
+  /* closing (shut in lib/motion.js): slides back to the edge it came from, faster than it opened */
+  .drawer.closing {
+    translate: -100% 0;
+    transition-duration: var(--t-exit);
+    transition-timing-function: var(--ease-in);
+  }
+  .drawer.closing::backdrop {
+    background-color: rgb(0 0 0 / 0);
+    transition-duration: var(--t-exit);
+  }
   @starting-style {
     .drawer[open] {
       translate: -100% 0;
+    }
+    .drawer[open]::backdrop {
+      background-color: rgb(0 0 0 / 0);
     }
   }
   .drawer-head .icon {
@@ -348,6 +364,9 @@
     opacity: 1;
   }
   @media (prefers-reduced-motion: reduce) {
+    .drawer[open] {
+      transition: none;
+    }
     .dots i {
       animation: none;
       opacity: 0.6;
