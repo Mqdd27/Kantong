@@ -1,5 +1,6 @@
 <script>
-  import { s, fmtIDR, fmtNum, fmtCur, setBudget, act, freqLabel } from './lib/store.svelte.js'
+  import { s, view, fmtIDR, fmtNum, fmtCur, setBudget, act, freqLabel } from './lib/store.svelte.js'
+  import { api } from './lib/api.js'
   import PageHead from './PageHead.svelte'
   import MonthBar from './MonthBar.svelte'
   import Icon from './Icon.svelte'
@@ -38,6 +39,33 @@
     for (const r of rows) old[r.category] = r.limit ?? 0
     for (const k of Object.keys(draft)) if (num(draft[k]) !== old[k]) await setBudget(k, num(draft[k]))
     editing = false
+    aiNotes = null
+  }
+  function cancelEdit() {
+    editing = false
+    aiNotes = null
+  }
+
+  // "Atur dengan AI": Hermes proposes limits from income, spending, bills, returns and debts;
+  // they only fill the edit form, so nothing changes until the user checks them and taps Simpan
+  let aiBusy = $state(false)
+  let aiErr = $state('')
+  let aiNotes = $state(null) // notes of the proposal shown in the form, null = none
+  async function askAI() {
+    aiBusy = true
+    aiErr = ''
+    try {
+      const r = await api('/budget/suggest', { method: 'POST', body: { month: s.month } })
+      if (!editing) startEdit()
+      const f = (n) => (n ? fmtNum.format(n) : '')
+      draft[''] = f(r.overall)
+      for (const [k, v] of Object.entries(r.categories)) if (k in draft) draft[k] = f(v)
+      aiNotes = r.notes
+    } catch (e) {
+      aiErr = e.message
+    } finally {
+      aiBusy = false
+    }
   }
   const catTotal = $derived(Object.entries(draft).reduce((n, [k, v]) => (k ? n + num(v) : n), 0))
 
@@ -66,16 +94,34 @@
       <h2>Per kategori</h2>
       {#if editing}
         <span class="btns">
-          <button onclick={() => (editing = false)}>Batal</button>
+          <button onclick={cancelEdit}>Batal</button>
           <button class="primary" onclick={saveAll}>Simpan</button>
         </span>
       {:else}
-        <button onclick={startEdit}>Atur budget</button>
+        <span class="btns">
+          {#if s.chat}
+            <button onclick={askAI} disabled={aiBusy}><Icon name="sparkle" size={16} />{aiBusy ? 'AI menghitung…' : 'Atur dengan AI'}</button>
+          {/if}
+          <button onclick={startEdit}>Atur budget</button>
+        </span>
       {/if}
     </div>
+    {#if aiErr}<p class="hint err" role="alert">{aiErr}</p>{/if}
 
     {#if editing}
       <section class="card">
+        {#if aiNotes}
+          <div class="ai">
+            <b>Usulan AI</b> · cek dan ubah angkanya kalau kurang cocok, lalu Simpan.
+            {#if view.hide}
+              <p class="hint">Alasan disembunyikan karena nominal disembunyikan.</p>
+            {:else if aiNotes.length}
+              <ul>{#each aiNotes as n, i (i)}<li>{n}</li>{/each}</ul>
+            {/if}
+          </div>
+        {:else if s.chat}
+          <button class="sm aibtn" onclick={askAI} disabled={aiBusy}><Icon name="sparkle" size={14} />{aiBusy ? 'AI menghitung…' : 'Isi dengan usulan AI'}</button>
+        {/if}
         <p class="hint">Berlaku mulai bulan ini dan seterusnya sampai diubah. Kosongkan untuk menghapus.</p>
         <label class="edit overall">
           <span>Total bulanan</span>
@@ -204,6 +250,30 @@
   }
   .warn {
     color: var(--warn);
+  }
+  .err {
+    color: var(--out);
+  }
+  .ai {
+    font-size: 13px;
+    line-height: 1.5;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  .ai ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+  }
+  .ai .hint {
+    margin: 6px 0 0;
+  }
+  .aibtn {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 10px;
   }
   .edit {
     display: grid;

@@ -137,6 +137,8 @@ export async function api(path, { method = 'GET', body } = {}) {
   if (route === '/shared' && method === 'GET') return []
   if (route === '/me') return { username: 'demo', telegram: { connected: true, chat_id: '123456789', from_env: true, own_bot: false, server_bot: true } }
   if (route === '/insight') return { month: body.month, months: body.months, text: reply }
+  if (route === '/budget/suggest') return { month: body.month, overall: 6000000, categories: { Makan: 2000000, Transport: 600000, Jajan: 400000, Belanja: 800000, Tagihan: 1200000, Hiburan: 300000 },
+    notes: ['Contoh usulan di demo: total Rp 6.000.000, sekitar 60% dari pemasukan rata-rata.', 'Tagihan disamakan dengan tagihan rutin bulan ini.', 'Jajan dan Belanja diturunkan sedikit dari rata-rata 3 bulan terakhir.'] }
 
   if (method !== 'GET') return null // other writes are accepted and forgotten
   if (path in routes) return routes[path]
