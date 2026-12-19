@@ -7,7 +7,7 @@
   import ChatHistory from './ChatHistory.svelte'
   import ModelPill from './ModelPill.svelte'
   import { chatTitle, short, startSession } from './lib/chat.js'
-  import { pop, shut, cancel, rise, reveal } from './lib/motion.js'
+  import { pop, shut, cancel, rise, reveal, still } from './lib/motion.js'
 
   let messages = $state([])
   let sessions = $state([])
@@ -93,7 +93,7 @@
     }
     // the conversation fades away first, then its history entry folds up and the empty chat rises in
     leaving = true
-    await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200))
+    await new Promise((r) => setTimeout(r, still() ? 0 : 200))
     sessions = sessions.filter((c) => c.id !== current)
     await open(0)
     leaving = false
