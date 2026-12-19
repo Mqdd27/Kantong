@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -97,7 +98,7 @@ func (a *app) push(uid int64, title, body string) {
 	msg, _ := json.Marshal(map[string]string{"title": title, "body": body})
 	for _, s := range subs {
 		res, err := webpush.SendNotification(msg, &s, &webpush.Options{
-			Subscriber:      "push@kantong.invalid", // ponytail: placeholder contact; Apple's push service may want a real one
+			Subscriber:      "https://github.com/Mqdd27/Kantong", // VAPID contact: Apple answers 403 BadJwtToken to a fake mailto
 			VAPIDPublicKey:  pub,
 			VAPIDPrivateKey: priv,
 			TTL:             24 * 60 * 60,
@@ -107,12 +108,13 @@ func (a *app) push(uid int64, title, body string) {
 			slog.Warn("push", "user", uid, "err", err)
 			continue
 		}
+		reason, _ := io.ReadAll(io.LimitReader(res.Body, 200))
 		res.Body.Close()
 		switch {
 		case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
 			a.db.Exec(`DELETE FROM push_subs WHERE endpoint = ?`, s.Endpoint)
 		case res.StatusCode >= 300:
-			slog.Warn("push", "user", uid, "status", res.StatusCode)
+			slog.Warn("push", "user", uid, "status", res.StatusCode, "host", strings.SplitN(s.Endpoint, "/", 4)[2], "reason", string(reason))
 		}
 	}
 }
