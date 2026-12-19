@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPush(t *testing.T) {
@@ -46,5 +47,49 @@ func TestPush(t *testing.T) {
 	a.db.QueryRow(`SELECT COUNT(*) FROM push_subs`).Scan(&n)
 	if n != 0 {
 		t.Fatalf("gone subscription kept: %d rows", n)
+	}
+}
+
+func TestBudgetAlerts(t *testing.T) {
+	a, srv := newTestApp(t)
+	month := time.Now().In(wib).Format("2006-01")
+	call(t, srv, "PUT", "/api/budget", `{"month":"`+month+`","category":"","amount":1000000}`, nil)
+	call(t, srv, "PUT", "/api/budget", `{"month":"`+month+`","category":"Makan","amount":100000}`, nil)
+	add := func(amount int64, cat string) []alert {
+		x := Tx{OccurredAt: time.Now().In(wib).Format(time.RFC3339), Amount: amount, Type: "out", Category: cat, Source: "manual", Currency: "IDR"}
+		if err := a.insertTx(a.ownerID, &x); err != nil {
+			t.Fatal(err)
+		}
+		return a.budgetAlerts(a.ownerID, x)
+	}
+	titles := func(as []alert) string {
+		var s []string
+		for _, m := range as {
+			s = append(s, m.Title)
+		}
+		return strings.Join(s, " | ")
+	}
+	steps := []struct {
+		amount int64
+		cat    string
+		want   string
+	}{
+		{50000, "Makan", ""},                              // 50%
+		{30000, "Makan", "Budget Makan sudah 80%"},        // 80%: crossed
+		{10000, "Makan", ""},                              // 90%: already told
+		{20000, "Makan", "Budget Makan terlampaui"},       // 110%
+		{700000, "Investasi", ""},                         // outside the budget, no limit
+		{700000, "Belanja", "Budget bulan ini sudah 81%"}, // 110k makan + 700k
+		{200000, "Belanja", "Budget bulan ini terlampaui"},
+	}
+	for _, s := range steps {
+		if got := titles(add(s.amount, s.cat)); got != s.want {
+			t.Errorf("%d %s: alerts %q, want %q", s.amount, s.cat, got, s.want)
+		}
+	}
+	// last month's spending doesn't alert
+	old := Tx{OccurredAt: time.Now().In(wib).AddDate(0, -1, 0).Format(time.RFC3339), Amount: 999999, Type: "out", Category: "Makan"}
+	if got := a.budgetAlerts(a.ownerID, old); got != nil {
+		t.Errorf("past month alerted: %v", got)
 	}
 }

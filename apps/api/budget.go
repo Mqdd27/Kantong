@@ -170,6 +170,52 @@ func (a *app) setBudget(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type alert struct{ Title, Body string }
+
+// budgetAlerts lists the notifications for t taking this month's spending past 80% or 100% of its
+// category's limit or of the overall one. Comparing before and after t means each crossing alerts once,
+// with nothing stored. Back-dated spending in past months stays quiet.
+func (a *app) budgetAlerts(uid int64, t Tx) []alert {
+	if t.Type != "out" || t.Amount <= 0 || len(t.OccurredAt) < 7 || t.OccurredAt[:7] != time.Now().In(wib).Format("2006-01") {
+		return nil
+	}
+	from, _ := time.Parse("2006-01", t.OccurredAt[:7])
+	args := []any{sql.Named("uid", uid), sql.Named("from", from.Format("2006-01")), sql.Named("to", from.AddDate(0, 1, 0).Format("2006-01")), sql.Named("cat", t.Category)}
+	var out []alert
+	check := func(name, filter string) {
+		var limit int64
+		a.db.QueryRow(`SELECT amount FROM budgets WHERE user_id = ? AND category = ? AND month <= ? ORDER BY month DESC LIMIT 1`,
+			uid, name, from.Format("2006-01")).Scan(&limit)
+		if limit <= 0 {
+			return
+		}
+		var after int64
+		if err := a.db.QueryRow(`SELECT COALESCE(SUM(t.amount), 0) FROM (SELECT * FROM transactions WHERE `+txScope+`) t
+			JOIN categories c ON c.user_id = t.user_id AND c.name = t.category AND c.type = t.type
+			WHERE t.type = 'out' AND t.occurred_at >= @from AND t.occurred_at < @to AND `+filter, args...).Scan(&after); err != nil {
+			return
+		}
+		before := after - t.Amount
+		label := "Budget " + name
+		if name == "" {
+			label = "Budget bulan ini"
+		}
+		switch {
+		case before < limit && after >= limit:
+			out = append(out, alert{label + " terlampaui", fmt.Sprintf("Terpakai %s dari %s, lebih %s.", rupiah(after), rupiah(limit), rupiah(after-limit))})
+		case before*5 < limit*4 && after*5 >= limit*4:
+			out = append(out, alert{fmt.Sprintf("%s sudah %d%%", label, after*100/limit), fmt.Sprintf("Terpakai %s dari %s, sisa %s.", rupiah(after), rupiah(limit), rupiah(limit-after))})
+		}
+	}
+	check(t.Category, "t.category = @cat")
+	var in bool
+	a.db.QueryRow(`SELECT in_budget FROM categories WHERE user_id = @uid AND type = 'out' AND name = @cat`, args...).Scan(&in)
+	if in {
+		check("", "c.in_budget = 1")
+	}
+	return out
+}
+
 // ---------- recurring ----------
 
 type Recurring struct {

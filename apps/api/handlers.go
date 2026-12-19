@@ -298,6 +298,13 @@ func (a *app) insertTx(uid int64, t *Tx) error {
 	t.ID, _ = res.LastInsertId()
 	t.uid, t.CreatedBy = uid, &uid
 	a.publishTx(uid, "transaction.created", *t)
+	if alerts := a.budgetAlerts(uid, *t); len(alerts) > 0 {
+		go func() {
+			for _, m := range alerts {
+				a.push(uid, m.Title, m.Body)
+			}
+		}()
+	}
 	return nil
 }
 
