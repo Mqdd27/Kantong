@@ -183,7 +183,7 @@
     <div class="row">
       <span class="main">
         <b>{pushOn ? 'Aktif di perangkat ini' : 'Mati di perangkat ini'}</b>
-        <span class="muted">Muncul saat struk yang di-share sudah tercatat, walau app sedang ditutup</span>
+        <span class="muted">Muncul saat struk yang di-share sudah tercatat dan saat budget lewat 80% atau terlampaui, walau app sedang ditutup</span>
       </span>
       <button class={pushOn ? 'danger' : 'primary'} disabled={busy} onclick={togglePush}>{pushOn ? 'Matikan' : 'Aktifkan'}</button>
     </div>

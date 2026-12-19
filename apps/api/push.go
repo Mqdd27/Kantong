@@ -30,8 +30,9 @@ func (a *app) getPush(w http.ResponseWriter, r *http.Request) {
 }
 
 type pushSub struct {
-	Endpoint string `json:"endpoint"`
-	Keys     struct {
+	Endpoint       string `json:"endpoint"`
+	ExpirationTime any    `json:"expirationTime"` // sent by toJSON(), usually null; unused
+	Keys           struct {
 		P256dh string `json:"p256dh"`
 		Auth   string `json:"auth"`
 	} `json:"keys"`

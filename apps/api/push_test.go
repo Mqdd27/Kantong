@@ -18,6 +18,11 @@ func TestPush(t *testing.T) {
 	if code := call(t, srv, "POST", "/api/push", `{"endpoint":"http://x","keys":{"p256dh":"a","auth":"b"}}`, nil); code != 400 {
 		t.Fatalf("http endpoint = %d, want 400", code)
 	}
+	// exactly what Chrome's PushSubscription.toJSON() sends
+	if code := call(t, srv, "POST", "/api/push", `{"endpoint":"https://fcm.googleapis.com/x","expirationTime":null,"keys":{"p256dh":"a","auth":"b"}}`, nil); code != 204 {
+		t.Fatalf("browser subscription = %d, want 204", code)
+	}
+	a.db.Exec(`DELETE FROM push_subs`)
 	var k struct{ Key string }
 	if call(t, srv, "GET", "/api/push", "", &k); len(k.Key) != 87 { // 65-byte uncompressed P-256 point, base64url
 		t.Fatalf("vapid key %q", k.Key)
