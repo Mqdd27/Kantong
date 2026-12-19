@@ -23,6 +23,9 @@ func TestPush(t *testing.T) {
 		t.Fatalf("browser subscription = %d, want 204", code)
 	}
 	a.db.Exec(`DELETE FROM push_subs`)
+	if code := call(t, srv, "POST", "/api/push/test", "", nil); code != 409 {
+		t.Fatalf("test push without devices = %d, want 409", code)
+	}
 	var k struct{ Key string }
 	if call(t, srv, "GET", "/api/push", "", &k); len(k.Key) != 87 { // 65-byte uncompressed P-256 point, base64url
 		t.Fatalf("vapid key %q", k.Key)
@@ -42,6 +45,11 @@ func TestPush(t *testing.T) {
 	enc := base64.RawURLEncoding.EncodeToString
 	a.db.Exec(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth) VALUES (?, ?, ?, ?)`, svc.URL+"/sub", a.ownerID, enc(ua.PublicKey().Bytes()), enc(secret))
 
+	var sent struct{ Devices int }
+	if code := call(t, srv, "POST", "/api/push/test", "", &sent); code != 200 || sent.Devices != 1 || got == nil {
+		t.Fatalf("test push = %d %+v, request %v", code, sent, got)
+	}
+	got = nil
 	a.push(a.ownerID, "Transaksi tercatat", "✓ Keluar Rp25.000")
 	if got == nil || got.Header.Get("Content-Encoding") != "aes128gcm" || !strings.Contains(got.Header.Get("Authorization"), "k="+k.Key) {
 		t.Fatalf("push request: %+v", got)

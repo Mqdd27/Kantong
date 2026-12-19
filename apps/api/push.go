@@ -66,6 +66,19 @@ func (a *app) deletePush(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// postPushTest sends a test notification to every device of the caller that turned them on.
+func (a *app) postPushTest(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	var n int
+	a.db.QueryRow(`SELECT COUNT(*) FROM push_subs WHERE user_id = ?`, uid).Scan(&n)
+	if n == 0 {
+		writeErr(w, http.StatusConflict, "Belum ada perangkat dengan notifikasi aktif.")
+		return
+	}
+	a.push(uid, "Tes notifikasi", "Notifikasi Kantong sudah aktif.")
+	writeJSON(w, http.StatusOK, map[string]int{"devices": n})
+}
+
 // push shows a notification on every device of uid that turned them on. Best effort: failures are logged.
 func (a *app) push(uid int64, title, body string) {
 	pub, priv := a.vapidKeys()

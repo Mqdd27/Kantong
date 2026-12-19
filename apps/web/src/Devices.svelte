@@ -41,6 +41,18 @@
     }
     busy = false
   }
+  let pushSent = $state('')
+  async function testPush() {
+    busy = true
+    pushMsg = pushSent = ''
+    try {
+      const { devices } = await api('/push/test', { method: 'POST' })
+      pushSent = `Terkirim ke ${devices} perangkat. Kalau tidak muncul, cek izin notifikasi Chrome.`
+    } catch (err) {
+      pushMsg = err.message
+    }
+    busy = false
+  }
 
   // app notifications (Web Push) for this device; public/share-sw.js shows them
   // the GitHub Pages demo has no service worker, so serviceWorker.ready would never resolve
@@ -187,6 +199,12 @@
       </span>
       <button class={pushOn ? 'danger' : 'primary'} disabled={busy} onclick={togglePush}>{pushOn ? 'Matikan' : 'Aktifkan'}</button>
     </div>
+    {#if pushOn}
+      <div class="row">
+        <span class="main"><span class="muted">{pushSent || 'Kirim satu notifikasi ke semua perangkatmu yang aktif'}</span></span>
+        <button disabled={busy} onclick={testPush}>Kirim tes</button>
+      </div>
+    {/if}
     {#if pushMsg}<p class="err" role="alert" transition:reveal>{pushMsg}</p>{/if}
   </section>
 {/if}

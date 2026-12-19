@@ -237,6 +237,7 @@ func (a *app) routes() http.Handler {
 	api.HandleFunc("GET /api/push", a.getPush)
 	api.HandleFunc("POST /api/push", a.postPush)
 	api.HandleFunc("DELETE /api/push", a.deletePush)
+	api.HandleFunc("POST /api/push/test", a.postPushTest)
 	api.HandleFunc("GET /api/me", a.getMe)
 	api.HandleFunc("PUT /api/me/telegram", a.setTelegram)
 	api.HandleFunc("PUT /api/me/password", a.changePassword)
