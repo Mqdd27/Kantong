@@ -17,8 +17,9 @@
   let cats = $state(c0 ? [c0] : []) // empty = every category
   let accts = $state([]) // empty = every asset
   const flip = (list, name) => (list.includes(name) ? list.filter((c) => c !== name) : [...list, name])
-  // the user's assets (Mandiri, BCA, GoPay, ...), one chip per name
-  const assets = $derived([...new Map(s.portfolio.assets.map((a) => [a.name.trim().toLowerCase(), a.name.trim()])).values()])
+  // the user's bank and e-wallet assets (Mandiri, BCA, GoPay, ...), one chip per name
+  const MONEY = new Set(['bank', 'ewallet'])
+  const assets = $derived([...new Map(s.portfolio.assets.filter((a) => MONEY.has(a.kind)).map((a) => [a.name.trim().toLowerCase(), a.name.trim()])).values()])
 
   const bad = $derived(!all && !!from && !!to && from > to)
   const query = $derived.by(() => {

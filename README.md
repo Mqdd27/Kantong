@@ -27,7 +27,7 @@ Satu binary Go (API + SQLite + SSE + PWA Svelte yang di-embed), image Docker ±2
 
 ## Fitur
 
-- **Transaksi**: masuk / keluar / transfer dengan kategori. Bisa dicari di semua bulan, dikelompokkan per hari dengan total harian, dan di-export ke Excel (.xlsx) lewat ikon unduh di header halaman Transaksi: pilih rentang tanggal (awalnya bulan yang sedang dilihat), satu atau beberapa kategori, dan satu atau beberapa aset (mis. BCA + Mandiri; transfer masuk/keluar ikut), atau semua transaksi.
+- **Transaksi**: masuk / keluar / transfer dengan kategori. Bisa dicari di semua bulan, dikelompokkan per hari dengan total harian, dan di-export ke Excel (.xlsx) lewat ikon unduh di header halaman Transaksi: pilih rentang tanggal (awalnya bulan yang sedang dilihat), satu atau beberapa kategori, dan satu atau beberapa rekening bank/e-wallet (mis. BCA + Mandiri; transfer masuk/keluar ikut), atau semua transaksi.
 - **Multi-currency**: transaksi dalam USD/SGD/JPY/... disimpan nominal aslinya, lalu dikonversi ke IDR pakai kurs pada hari itu ([frankfurter.dev](https://frankfurter.dev), data ECB).
 - **Budget bulanan**: total dan per kategori, berlaku terus ke bulan berikutnya sampai diubah. Ada sisa bisa dibelanjakan (dikurangi tagihan yang akan datang), jatah per hari, dan penanda posisi bulan.
 - **Transaksi berulang**: gaji, langganan, cicilan, parkir kantor. Mingguan dengan pilihan hari (mis. Sen–Jum), bulanan dengan pilihan bulan, atau tahunan. Bisa dicatat otomatis atau manual (Catat / Lewati). Jenis Transfer (dari akun → ke akun) untuk cicilan atau setoran rutin ke akun sendiri, jadi saldo kedua akun ikut berubah.
