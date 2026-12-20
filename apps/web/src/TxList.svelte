@@ -1,5 +1,5 @@
 <script>
-  import { s, fmtDay, fmtIDR } from './lib/store.svelte.js'
+  import { s, fmtDay, fmtIDR, categoryChips } from './lib/store.svelte.js'
   import { api } from './lib/api.js'
   import PageHead from './PageHead.svelte'
   import MonthBar from './MonthBar.svelte'
@@ -12,9 +12,7 @@
 
   let { open, cat } = $props()
 
-  // one chip per name (Lainnya / Penyesuaian exist as both in and out), spending first
-  const ORDER = { out: 0, in: 1, transfer: 2 }
-  const chips = $derived([...new Set(s.categories.toSorted((a, b) => (ORDER[a.type] ?? 3) - (ORDER[b.type] ?? 3)).map((c) => c.name))])
+  const chips = $derived(categoryChips())
   const active = $derived(chips.includes(cat) ? cat : null) // unknown names in the URL are ignored
   const pick = (name) => (location.hash = name && name !== active ? '#/tx?cat=' + encodeURIComponent(name) : '#/tx')
 
@@ -87,7 +85,7 @@
 {#if chips.length}
   <div class="chipbar">
     <button class="nav" aria-label="Geser kategori ke kiri" disabled={!canL} onclick={() => slide(-1)}><Icon name="left" size={18} /></button>
-    <div class="chips" role="group" aria-label="Filter kategori" bind:this={row} onscroll={edges}>
+    <div class="chips scroll" role="group" aria-label="Filter kategori" bind:this={row} onscroll={edges}>
       <button aria-pressed={!active} onclick={() => pick(null)}>Semua</button>
       {#each chips as name}
         <button aria-pressed={active === name} onclick={() => pick(name)}>{name}</button>
@@ -157,43 +155,23 @@
   .chipbar {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 10px; /* 6px visible: .chips.scroll bleeds 4px for focus rings */
     margin-bottom: 12px;
   }
   .chips {
     flex: 1;
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .chips::-webkit-scrollbar {
-    display: none;
   }
   .nav {
     flex: none;
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     border-radius: 50%;
   }
   .nav:disabled {
     opacity: 0.35;
-  }
-  .chips button {
-    flex: none;
-    padding: 7px 14px;
-    border-radius: 999px;
-    font-size: 14px;
-    white-space: nowrap;
-  }
-  .chips [aria-pressed='true'] {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-    color: var(--accent);
-    font-weight: 600;
   }
   .summary {
     display: grid;

@@ -94,7 +94,7 @@ export async function api(path, { method = 'GET', body } = {}) {
       (from || to ? `-${from || 'awal'}_${to || 'akhir'}` : m ? '-' + m : q ? '' : '-semua-' + new Date().toISOString().slice(0, 10)) +
       (!cats.length ? '' : cats.length <= 3 && names.length <= 40 ? '-' + names : `-${cats.length}-kategori`) +
       (!accts.length ? '' : accts.length <= 3 && anames.length <= 40 ? '-' + anames : `-${accts.length}-aset`) + '.xlsx'
-    return { count: list.length, first: list.at(-1)?.occurred_at ?? '', last: list[0]?.occurred_at ?? '', out: list.reduce((n, t) => n + (t.type === 'out' ? t.amount : 0), 0), file }
+    return { count: list.length, first: list.at(-1)?.occurred_at ?? '', last: list[0]?.occurred_at ?? '', in: list.reduce((n, t) => n + (t.type === 'in' ? t.amount : 0), 0), out: list.reduce((n, t) => n + (t.type === 'out' ? t.amount : 0), 0), file }
   }
   if (route === '/transactions' && method === 'POST') {
     const t = { id: nextId++, to_account: '', note: '', account: '', source: 'manual', source_ref: null, confidence: null, needs_review: false, currency: 'IDR', orig_amount: null, ...body }

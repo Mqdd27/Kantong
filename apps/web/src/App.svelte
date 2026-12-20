@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte'
-  import { s, load, connect, logout, sendReceipt } from './lib/store.svelte.js'
+  import { s, load, connect, logout, sendReceipt, categoryChips } from './lib/store.svelte.js'
   import Icon from './Icon.svelte'
   import Login from './Login.svelte'
   import Home from './Home.svelte'
@@ -10,6 +10,7 @@
   import Rules from './Rules.svelte'
   import Calendar from './Calendar.svelte'
   import TxSheet from './TxSheet.svelte'
+  import ExportSheet from './ExportSheet.svelte'
   import { api } from './lib/api.js'
   import { lift } from './lib/motion.js'
 
@@ -22,6 +23,8 @@
   // null = closed, {} = add, {tx} = edit
   let sheet = $state(null)
   const open = (tx) => (sheet = { tx })
+  // sidebar export: same sheet as the Transaksi header button; it is modal, so only one can be open
+  let exporting = $state(false)
 
   const reviewCount = $derived(s.txs.filter((t) => t.needs_review).length)
 
@@ -82,8 +85,8 @@
           {#if href === '/review' && reviewCount}<span class="count">{reviewCount}</span>{/if}
         </a>
       {/each}
-      <a href="api/export.xlsx" download><Icon name="download" />Export Excel</a>
-      <button class="out" onclick={logout}><Icon name="logout" />Keluar</button>
+      <button onclick={() => (exporting = true)}><Icon name="download" />Ekspor ke Excel</button>
+      <button onclick={logout}><Icon name="logout" />Keluar</button>
     </nav>
   </aside>
 
@@ -126,6 +129,9 @@
 
   {#if sheet}
     <TxSheet tx={sheet.tx} onclose={() => (sheet = null)} />
+  {/if}
+  {#if exporting}
+    <ExportSheet month={s.month} category={null} chips={categoryChips()} onclose={() => (exporting = false)} />
   {/if}
 {/if}
 
@@ -254,7 +260,7 @@
     gap: 2px;
   }
   aside nav a,
-  aside nav .out {
+  aside nav button {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -272,14 +278,14 @@
   aside nav a:active {
     scale: 0.98;
   }
-  aside nav .out {
+  aside nav button {
     border: 0;
     background: none;
     text-align: left;
     font-family: inherit;
   }
   aside nav a:hover,
-  aside nav .out:hover {
+  aside nav button:hover {
     color: var(--text);
     background: var(--bg);
   }

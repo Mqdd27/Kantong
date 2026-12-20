@@ -621,13 +621,15 @@ func (a *app) exportSummary(w http.ResponseWriter, r *http.Request) {
 		Count int64  `json:"count"`
 		First string `json:"first"`
 		Last  string `json:"last"`
+		In    int64  `json:"in"`
 		Out   int64  `json:"out"`
 		File  string `json:"file"`
 	}
 	p.File = file
 	if err := a.db.QueryRow(`SELECT COUNT(*), COALESCE(MIN(occurred_at), ''), COALESCE(MAX(occurred_at), ''),
-		COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0) FROM transactions WHERE `+where, args...).
-		Scan(&p.Count, &p.First, &p.Last, &p.Out); err != nil {
+		COALESCE(SUM(CASE WHEN type = 'in' THEN amount END), 0), COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0)
+		FROM transactions WHERE `+where, args...).
+		Scan(&p.Count, &p.First, &p.Last, &p.In, &p.Out); err != nil {
 		a.fail(w, err)
 		return
 	}

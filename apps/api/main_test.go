@@ -541,6 +541,10 @@ func TestExportFilters(t *testing.T) {
 			t.Errorf("%s: %d %+v", c.qs, code, p)
 		}
 	}
+	var flow struct{ In, Out int64 }
+	if call(t, srv, "GET", "/api/export?month=2026-10", "", &flow); flow.In != 500000 || flow.Out != 25000 { // transfers are neither
+		t.Errorf("in/out for 2026-10: %+v", flow)
+	}
 	req, _ := http.NewRequest("GET", srv.URL+"/api/export.xlsx?from=2026-12-01&to=2026-12-31&category=Makan&category=Belanja", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := http.DefaultClient.Do(req)

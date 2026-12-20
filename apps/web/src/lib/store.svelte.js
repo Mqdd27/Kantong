@@ -185,6 +185,11 @@ export function setMonth(m) {
   load()
 }
 
+// one chip per category name (Lainnya / Penyesuaian exist as both in and out), spending first
+// one chip per name (Lainnya / Penyesuaian exist as both in and out), spending first
+const CHIP_ORDER = { out: 0, in: 1, transfer: 2 }
+export const categoryChips = (cats = s.categories) => [...new Set(cats.toSorted((a, b) => (CHIP_ORDER[a.type] ?? 3) - (CHIP_ORDER[b.type] ?? 3)).map((c) => c.name))]
+
 let receiptTimer
 export function notify(text) {
   s.receipt = text
