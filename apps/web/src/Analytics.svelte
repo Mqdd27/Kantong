@@ -462,7 +462,7 @@
   /* summary */
   .stats {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); /* Savings rate wraps below on phones */
     gap: 12px;
   }
   .stats div {
@@ -479,7 +479,7 @@
     font-size: 16px;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
   }
   .stats .muted {
     font-size: 12px;

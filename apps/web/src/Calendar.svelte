@@ -9,7 +9,7 @@
   let { open } = $props()
 
   const shortRaw = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumSignificantDigits: 2 }) // fits a day cell
-  const short = { format: (n) => mask(shortRaw.format(n)) }
+  const short = { format: (n) => mask(shortRaw.format(n).replace(/\s/g, '')) } // 150rb: no gap, saves a few px
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
   const WEEK = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
 
@@ -70,7 +70,7 @@
     >
       <span class="n">{Number(d.date.slice(8))}{#if d.in}<i class="inc"></i>{/if}</span>
       {#if d.out}<span class="amt">{short.format(d.out)}</span>{/if}
-      {#if d.up}<span class="up">~{short.format(d.up)}</span>{/if}
+      {#if d.up}<span class="up">{short.format(d.up)}</span>{/if}
     </button>
   {/each}
 </div>
