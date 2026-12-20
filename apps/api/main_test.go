@@ -505,6 +505,42 @@ func TestExportFilters(t *testing.T) {
 			}
 		}
 	}
+	// assets: October rows, so the December checks above and below are untouched
+	for _, b := range []string{
+		`"occurred_at":"2026-10-01T12:00:00+07:00","amount":10000,"type":"out","category":"Transport","account":"BCA"`,
+		`"occurred_at":"2026-10-02T12:00:00+07:00","amount":15000,"type":"out","category":"Transport","account":"Mandiri"`,
+		`"occurred_at":"2026-10-03T12:00:00+07:00","amount":100000,"type":"transfer","category":"Transfer","account":"Jago","to_account":"bca"`,
+		`"occurred_at":"2026-10-04T12:00:00+07:00","amount":500000,"type":"in","category":"Gaji","account":"GoPay"`,
+	} {
+		call(t, srv, "POST", "/api/transactions", `{`+b+`,"source":"manual"}`, nil)
+	}
+	all := "kantong-semua-" + today()
+	for _, c := range []struct {
+		qs    string
+		count int64
+		out   int64
+		file  string
+	}{
+		{"?account=BCA&account=Mandiri", 3, 25000, all + "-bca+mandiri.xlsx"}, // the transfer lands in bca
+		{"?account=bca&account=BCA&account=%20bca%20", 2, 10000, all + "-bca.xlsx"},
+		{"?account=Jago", 1, 0, all + "-jago.xlsx"}, // the same transfer, leaving Jago
+		{"?from=2026-10-01&to=2026-10-31&category=Transport&account=BCA", 1, 10000, "kantong-2026-10-01_2026-10-31-transport-bca.xlsx"},
+		{"?month=2026-10&category=Gaji&account=GoPay", 1, 0, "kantong-2026-10-gaji-gopay.xlsx"},
+		{"?month=2026-10&account=BCA&account=Mandiri&account=Jago&account=GoPay", 4, 25000, "kantong-2026-10-4-aset.xlsx"},
+		{"?month=2026-10&account=", 4, 25000, "kantong-2026-10.xlsx"}, // empty = every asset
+		{"?month=2026-10", 4, 25000, "kantong-2026-10.xlsx"},
+		{"?account=x%27%20OR%201%3D1%20--", 0, 0, all + "-x-or-1-1.xlsx"}, // a placeholder, not SQL
+		{"?q=sate&account=BCA", 0, 0, "kantong-cari-sate-bca.xlsx"},
+	} {
+		var p struct {
+			Count int64
+			Out   int64
+			File  string
+		}
+		if code := call(t, srv, "GET", "/api/export"+c.qs, "", &p); code != 200 || p.Count != c.count || p.Out != c.out || p.File != c.file {
+			t.Errorf("%s: %d %+v", c.qs, code, p)
+		}
+	}
 	req, _ := http.NewRequest("GET", srv.URL+"/api/export.xlsx?from=2026-12-01&to=2026-12-31&category=Makan&category=Belanja", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := http.DefaultClient.Do(req)

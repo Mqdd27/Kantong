@@ -1,30 +1,33 @@
 <script>
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { shut, cancel } from './lib/motion.js'
   import { api } from './lib/api.js'
-  import { fmtIDR, fmtNum, notify, TZ } from './lib/store.svelte.js'
+  import { s, fmtIDR, fmtNum, notify, TZ, loadAssets } from './lib/store.svelte.js'
 
   /** starts from the Transaksi list's filters; the sheet's own choices don't touch the list */
-  let { month, category, q, chips, onclose } = $props()
+  let { month, category, chips, onclose } = $props()
 
   let dialog
   let all = $state(false)
-  // a search spans every month, so it starts with no dates; otherwise the month on screen
+  // starts on the month on screen, even while the list is searching
   const lastDay = (m) => m + '-' + new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate()
-  let from = $state(q ? '' : month + '-01')
-  let to = $state(q ? '' : lastDay(month))
-  let cats = $state(category ? [category] : []) // empty = every category
-  let useQ = $state(!!q)
-  const toggle = (name) => (cats = cats.includes(name) ? cats.filter((c) => c !== name) : [...cats, name])
+  const [m0, c0] = untrack(() => [month, category]) // seeds only; later list changes don't move the sheet
+  let from = $state(m0 + '-01')
+  let to = $state(lastDay(m0))
+  let cats = $state(c0 ? [c0] : []) // empty = every category
+  let accts = $state([]) // empty = every asset
+  const flip = (list, name) => (list.includes(name) ? list.filter((c) => c !== name) : [...list, name])
+  // the user's assets (Mandiri, BCA, GoPay, ...), one chip per name
+  const assets = $derived([...new Map(s.portfolio.assets.map((a) => [a.name.trim().toLowerCase(), a.name.trim()])).values()])
 
   const bad = $derived(!all && !!from && !!to && from > to)
   const query = $derived.by(() => {
     if (all) return ''
     const p = new URLSearchParams()
-    if (useQ && q) p.set('q', q)
     if (from) p.set('from', from)
     if (to) p.set('to', to)
     for (const c of cats) p.append('category', c)
+    for (const a of accts) p.append('account', a)
     return '?' + p
   })
   let info = $state(null) // { count, first, last, out, file } from GET /api/export
@@ -33,7 +36,10 @@
     info = null
     if (!bad) api('/export' + qs).then((r) => qs === query && (info = r)).catch(() => {})
   })
-  onMount(() => dialog.showModal())
+  onMount(() => {
+    dialog.showModal()
+    if (!s.portfolio.assets.length) loadAssets()
+  })
 
   const fmtRange = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ })
   const range = (a, b) => fmtRange.formatRange(new Date(a), new Date(b))
@@ -72,16 +78,21 @@
         <div class="chips">
           <button type="button" aria-pressed={!cats.length} onclick={() => (cats = [])}>Semua</button>
           {#each chips as name}
-            <button type="button" aria-pressed={cats.includes(name)} onclick={() => toggle(name)}>{name}</button>
+            <button type="button" aria-pressed={cats.includes(name)} onclick={() => (cats = flip(cats, name))}>{name}</button>
           {/each}
         </div>
       </fieldset>
 
-      {#if q}
-        <label class="check">
-          <input type="checkbox" bind:checked={useQ} />
-          <span>Hanya yang cocok dengan pencarian “{q}”</span>
-        </label>
+      {#if assets.length}
+        <fieldset>
+          <legend>Aset{accts.length ? ` · ${accts.length} dipilih` : ''}</legend>
+          <div class="chips">
+            <button type="button" aria-pressed={!accts.length} onclick={() => (accts = [])}>Semua aset</button>
+            {#each assets as name}
+              <button type="button" aria-pressed={accts.includes(name)} onclick={() => (accts = flip(accts, name))}>{name}</button>
+            {/each}
+          </div>
+        </fieldset>
       {/if}
     {/if}
 
@@ -96,15 +107,12 @@
         <p class="muted">
           {range(info.first, info.last)} · {all ? 'semua bulan dan kategori' : `Keluar ${fmtIDR.format(info.out)}`}
         </p>
-        {#if useQ && q && info.count > 200}
-          <p class="note">Daftar di layar hanya menampilkan 200 hasil. File berisi semua {fmtNum.format(info.count)} transaksi yang cocok.</p>
-        {/if}
         <p class="file">{info.file}</p>
       </section>
     {:else}
       <section>
         <p class="count">Tidak ada transaksi yang cocok</p>
-        <p class="muted">Ubah tanggal atau kategori, atau pilih Semua transaksi.</p>
+        <p class="muted">Ubah tanggal, kategori atau aset, atau pilih Semua transaksi.</p>
       </section>
     {/if}
 
@@ -160,13 +168,6 @@
     color: var(--accent);
     font-size: 13px;
   }
-  .check {
-    grid-template-columns: auto 1fr;
-    align-items: center;
-    gap: 10px;
-    color: var(--text);
-    font-size: 14px;
-  }
   input[aria-invalid='true'] {
     border-color: var(--out);
   }
@@ -190,13 +191,6 @@
     margin-top: 6px;
     font-family: ui-monospace, monospace;
     overflow-wrap: anywhere;
-  }
-  .note {
-    margin-top: 8px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-    font-size: 13px;
   }
   /* a real link so the browser downloads it; looks like button.primary */
   .dl {

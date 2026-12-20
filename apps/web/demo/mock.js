@@ -81,15 +81,19 @@ export async function api(path, { method = 'GET', body } = {}) {
     const to = p.get('to') || ''
     const m = !q && !from && !to && p.get('month')
     const cats = [...new Set(p.getAll('category').filter(Boolean))]
+    const accts = [...new Set(p.getAll('account').map((a) => a.trim().toLowerCase()).filter(Boolean))]
+    const inAccts = (t) => [t.account, t.to_account].some((a) => accts.includes((a || '').trim().toLowerCase()))
     if (from && to && from > to) throw new Error('from is after to')
     const day = (t) => t.occurred_at.slice(0, 10)
     const list = allTx().filter((t) => (!q || [t.merchant, t.note, t.category, t.account].some((v) => v.toLowerCase().includes(q))) &&
-      (!from || day(t) >= from) && (!to || day(t) <= to) && (!m || t.occurred_at.startsWith(m)) && (!cats.length || cats.includes(t.category))).sort(byNewest)
+      (!from || day(t) >= from) && (!to || day(t) <= to) && (!m || t.occurred_at.startsWith(m)) && (!cats.length || cats.includes(t.category)) && (!accts.length || inAccts(t))).sort(byNewest)
     const slug = (v) => v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
     const names = cats.map(slug).join('+')
+    const anames = accts.map(slug).join('+')
     const file = 'kantong' + (q ? '-cari-' + slug(q) : '') +
       (from || to ? `-${from || 'awal'}_${to || 'akhir'}` : m ? '-' + m : q ? '' : '-semua-' + new Date().toISOString().slice(0, 10)) +
-      (!cats.length ? '' : cats.length <= 3 && names.length <= 40 ? '-' + names : `-${cats.length}-kategori`) + '.xlsx'
+      (!cats.length ? '' : cats.length <= 3 && names.length <= 40 ? '-' + names : `-${cats.length}-kategori`) +
+      (!accts.length ? '' : accts.length <= 3 && anames.length <= 40 ? '-' + anames : `-${accts.length}-aset`) + '.xlsx'
     return { count: list.length, first: list.at(-1)?.occurred_at ?? '', last: list[0]?.occurred_at ?? '', out: list.reduce((n, t) => n + (t.type === 'out' ? t.amount : 0), 0), file }
   }
   if (route === '/transactions' && method === 'POST') {

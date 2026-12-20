@@ -515,7 +515,7 @@ func (a *app) postDue(ctx context.Context) {
 // ---------- export ----------
 
 // exportFilter picks what the export writes. q searches the text columns (no 200 cap
-// here); from/to (YYYY-MM-DD, inclusive, WIB) bound the dates; category may repeat.
+// here); from/to (YYYY-MM-DD, inclusive, WIB) bound the dates; category and account may repeat.
 // The older month=YYYY-MM still works when there is no q and no from/to; with none
 // of these everything is exported. file is the download name.
 func exportFilter(r *http.Request) (where string, args []any, file string, err error) {
@@ -577,6 +577,29 @@ func exportFilter(r *http.Request) (where string, args []any, file string, err e
 			file += "-" + part
 		} else {
 			file += fmt.Sprintf("-%d-kategori", len(cats))
+		}
+	}
+	// account may repeat too; a transaction matches when it leaves or (as a transfer) lands in one of them
+	var accts []string
+	for _, a := range v["account"] {
+		if a = strings.ToLower(strings.TrimSpace(a)); a != "" && !slices.Contains(accts, a) {
+			accts = append(accts, a)
+		}
+	}
+	if len(accts) > 0 {
+		ph := make([]string, len(accts))
+		names := make([]string, len(accts))
+		for i, a := range accts {
+			ph[i] = fmt.Sprintf("@acct%d", i)
+			args = append(args, sql.Named(fmt.Sprintf("acct%d", i), a))
+			names[i] = slug(a)
+		}
+		in := ` IN (` + strings.Join(ph, ", ") + `)`
+		where += ` AND (lower(trim(account))` + in + ` OR lower(trim(to_account))` + in + `)`
+		if part := strings.Join(names, "+"); len(accts) <= 3 && len(part) <= 40 {
+			file += "-" + part
+		} else {
+			file += fmt.Sprintf("-%d-aset", len(accts))
 		}
 	}
 	return where, args, strings.TrimSuffix(file, "-") + ".xlsx", nil
