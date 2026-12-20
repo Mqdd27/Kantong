@@ -1,6 +1,6 @@
 import { api, AuthError } from './api.js'
 
-const TZ = 'Asia/Jakarta'
+export const TZ = 'Asia/Jakarta'
 const idr = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
 // eye toggle: every money display goes through mask(); remembered per device
 let hidden = false
@@ -186,7 +186,7 @@ export function setMonth(m) {
 }
 
 let receiptTimer
-function showReceipt(text) {
+export function notify(text) {
   s.receipt = text
   clearTimeout(receiptTimer)
   receiptTimer = setTimeout(() => (s.receipt = ''), 10000)
@@ -195,16 +195,16 @@ function showReceipt(text) {
 // receipt photo → Hermes records it in the background (shared from Android, or picked in TxSheet);
 // the result comes back as the receipt.done SSE event and a push notification
 export async function sendReceipt(blob) {
-  if (import.meta.env.MODE === 'demo') return showReceipt('Demo: struk tidak dikirim ke Hermes.')
+  if (import.meta.env.MODE === 'demo') return notify('Demo: struk tidak dikirim ke Hermes.')
   const form = new FormData()
   form.append('image', blob, 'struk')
-  showReceipt('Mengirim struk…')
+  notify('Mengirim struk…')
   try {
     const r = await fetch('/api/receipt', { method: 'POST', body: form })
     const data = await r.json().catch(() => null)
-    showReceipt(r.ok ? data.reply : `✗ ${data?.error || 'HTTP ' + r.status}`)
+    notify(r.ok ? data.reply : `✗ ${data?.error || 'HTTP ' + r.status}`)
   } catch (e) {
-    showReceipt(`✗ ${e.message}`)
+    notify(`✗ ${e.message}`)
   }
 }
 
@@ -223,7 +223,7 @@ export function connect() {
   es.addEventListener('assets.changed', assetsSoon)
   es.addEventListener('budget.changed', budgetSoon)
   es.addEventListener('categories.changed', loadCategories)
-  es.addEventListener('receipt.done', (e) => { const d = JSON.parse(e.data); showReceipt(d.reply || `✗ ${d.error}`) })
+  es.addEventListener('receipt.done', (e) => { const d = JSON.parse(e.data); notify(d.reply || `✗ ${d.error}`) })
   es.addEventListener('transactions.changed', () => load()) // a kantong bersama and its transactions were deleted
   // asset balances follow transactions on their account, so refresh them too once loaded
   const txChanged = () => { budgetSoon(); if (s.portfolio.assets.length) assetsSoon() }

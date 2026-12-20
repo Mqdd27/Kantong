@@ -513,8 +513,71 @@ func (a *app) postDue(ctx context.Context) {
 
 // ---------- export ----------
 
+// exportFilter mirrors the Transaksi list: q searches every month (no 200 cap here),
+// otherwise month picks one month; category narrows either. Neither q nor month
+// exports everything. file is the download name.
+func exportFilter(r *http.Request) (where string, args []any, file string, err error) {
+	v := r.URL.Query()
+	where, args, file = txScope, []any{sql.Named("uid", userID(r))}, "kantong"
+	if q := strings.TrimSpace(v.Get("q")); q != "" {
+		where += ` AND ` + txSearch
+		args = append(args, likeArg(q))
+		file += "-cari-" + slug(q)
+	} else if v.Get("month") != "" {
+		from, to, err := monthRange(r)
+		if err != nil {
+			return "", nil, "", err
+		}
+		where += ` AND occurred_at >= @from AND occurred_at < @to`
+		args = append(args, sql.Named("from", from), sql.Named("to", to))
+		file += "-" + from
+	} else {
+		file += "-semua-" + today()
+	}
+	if c := v.Get("category"); c != "" {
+		where += ` AND category = @cat`
+		args = append(args, sql.Named("cat", c))
+		file += "-" + slug(c)
+	}
+	return where, args, strings.TrimSuffix(file, "-") + ".xlsx", nil
+}
+
+// slug keeps ASCII letters and digits, lowercased (safe in a header); every other run becomes one "-"
+func slug(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(c rune) bool { return (c < 'a' || c > 'z') && (c < '0' || c > '9') }), "-")
+}
+
+// exportSummary previews what export.xlsx would write, for the export sheet
+func (a *app) exportSummary(w http.ResponseWriter, r *http.Request) {
+	where, args, file, err := exportFilter(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var p struct {
+		Count int64  `json:"count"`
+		First string `json:"first"`
+		Last  string `json:"last"`
+		Out   int64  `json:"out"`
+		File  string `json:"file"`
+	}
+	p.File = file
+	if err := a.db.QueryRow(`SELECT COUNT(*), COALESCE(MIN(occurred_at), ''), COALESCE(MAX(occurred_at), ''),
+		COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0) FROM transactions WHERE `+where, args...).
+		Scan(&p.Count, &p.First, &p.Last, &p.Out); err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
 func (a *app) exportXLSX(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.db.Query(`SELECT `+txCols+` FROM transactions WHERE `+txScope+` ORDER BY occurred_at, id`, sql.Named("uid", userID(r)))
+	where, args, file, err := exportFilter(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	rows, err := a.db.Query(`SELECT `+txCols+` FROM transactions WHERE `+where+` ORDER BY occurred_at, id`, args...)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -538,7 +601,7 @@ func (a *app) exportXLSX(w http.ResponseWriter, r *http.Request) {
 		out = append(out, []any{when, t.Type, t.Category, t.Merchant, t.Account, t.Amount, t.Currency, orig, t.Note, t.Source})
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-	w.Header().Set("Content-Disposition", `attachment; filename="kantong-`+today()+`.xlsx"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
 	if err := writeXLSX(w, []string{"Tanggal", "Tipe", "Kategori", "Merchant", "Akun", "Jumlah (IDR)", "Mata uang", "Jumlah asli", "Catatan", "Sumber"}, out); err != nil {
 		slog.Error("export", "err", err)
 	}

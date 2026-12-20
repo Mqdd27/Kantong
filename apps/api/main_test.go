@@ -458,6 +458,63 @@ func TestExportXLSX(t *testing.T) {
 	t.Fatal("no sheet1")
 }
 
+func TestExportFilters(t *testing.T) {
+	srv := newTestServer(t)
+	for _, b := range []string{
+		`"occurred_at":"2026-12-03T12:00:00+07:00","amount":20000,"type":"out","category":"Makan","merchant":"Warteg BCA"`,
+		`"occurred_at":"2026-12-05T12:00:00+07:00","amount":30000,"type":"out","category":"Makan","merchant":"Sate"`,
+		`"occurred_at":"2026-12-06T12:00:00+07:00","amount":40000,"type":"out","category":"Belanja","merchant":"Toko BCA"`,
+		`"occurred_at":"2026-11-20T12:00:00+07:00","amount":50000,"type":"out","category":"Makan","merchant":"Bakso BCA"`,
+	} {
+		call(t, srv, "POST", "/api/transactions", `{`+b+`,"source":"manual"}`, nil)
+	}
+	for _, c := range []struct {
+		qs    string
+		count int64
+		out   int64
+		file  string
+	}{
+		{"?month=2026-12&category=Makan", 2, 50000, "kantong-2026-12-makan.xlsx"},
+		{"?month=2026-12", 3, 90000, "kantong-2026-12.xlsx"},
+		{"?q=bca&month=2026-12", 3, 110000, "kantong-cari-bca.xlsx"}, // search ignores the month
+		{"?q=bca&category=Makan", 2, 70000, "kantong-cari-bca-makan.xlsx"},
+		{"?month=2026-12&category=Gaji", 0, 0, "kantong-2026-12-gaji.xlsx"},
+		{"", 4, 140000, "kantong-semua-" + today() + ".xlsx"},
+	} {
+		var p struct {
+			Count       int64
+			Out         int64
+			First, File string
+		}
+		if code := call(t, srv, "GET", "/api/export"+c.qs, "", &p); code != 200 || p.Count != c.count || p.Out != c.out || p.File != c.file {
+			t.Errorf("%s: %d %+v", c.qs, code, p)
+		}
+	}
+	req, _ := http.NewRequest("GET", srv.URL+"/api/export.xlsx?month=2026-12&category=Makan", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if cd := res.Header.Get("Content-Disposition"); !strings.Contains(cd, "kantong-2026-12-makan.xlsx") {
+		t.Errorf("disposition %q", cd)
+	}
+	z, _ := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	for _, f := range z.File {
+		if f.Name == "xl/worksheets/sheet1.xml" {
+			rc, _ := f.Open()
+			sheet, _ := io.ReadAll(rc)
+			if !bytes.Contains(sheet, []byte("Warteg BCA")) || !bytes.Contains(sheet, []byte("Sate")) || bytes.Contains(sheet, []byte("Toko")) || bytes.Contains(sheet, []byte("Bakso")) {
+				t.Fatalf("sheet: %s", sheet)
+			}
+			return
+		}
+	}
+	t.Fatal("no sheet1")
+}
+
 func TestAssetFollowsTransactions(t *testing.T) {
 	srv := newTestServer(t)
 	var x Asset

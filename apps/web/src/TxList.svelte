@@ -7,6 +7,7 @@
   import TxRow from './TxRow.svelte'
   import ViewToggle from './ViewToggle.svelte'
   import Icon from './Icon.svelte'
+  import ExportSheet from './ExportSheet.svelte'
   import { rise, tick } from './lib/motion.js'
 
   let { open, cat } = $props()
@@ -61,6 +62,7 @@
     }
     return groups
   })
+  let exporting = $state(false)
   const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtIDR.format(Math.abs(n))
 </script>
 
@@ -68,8 +70,12 @@
 
 <PageHead title="Transaksi">
   <a class="icon" href="#/rules" aria-label="Aturan kategori" title="Aturan kategori"><Icon name="tag" /></a>
-  <a class="icon" href="api/export.xlsx" download aria-label="Export Excel" title="Export Excel"><Icon name="download" /></a>
+  <button class="icon" onclick={() => (exporting = true)} aria-label="Ekspor ke Excel" title="Ekspor ke Excel"><Icon name="download" /></button>
 </PageHead>
+
+{#if exporting}
+  <ExportSheet month={s.month} category={active} q={found ? q.trim() : ''} onclose={() => (exporting = false)} />
+{/if}
 
 <ViewToggle active="tx" />
 
