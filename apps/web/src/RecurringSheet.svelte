@@ -133,21 +133,6 @@
     font-size: 13px;
     color: var(--muted);
   }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .chips button {
-    padding: 6px 10px;
-    font-size: 13px;
-    border-radius: 999px;
-  }
-  .chips [aria-pressed='true'] {
-    background: var(--accent);
-    color: var(--on-accent);
-    border-color: var(--accent);
-  }
   .chips .preset {
     color: var(--muted);
   }

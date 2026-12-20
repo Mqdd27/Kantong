@@ -308,6 +308,13 @@ func (a *app) insertTx(uid int64, t *Tx) error {
 	return nil
 }
 
+// txSearch matches @q (see likeArg) in the text columns; shared by listTx and the export
+const txSearch = `(merchant LIKE @q ESCAPE '\' OR note LIKE @q ESCAPE '\' OR category LIKE @q ESCAPE '\' OR account LIKE @q ESCAPE '\')`
+
+func likeArg(q string) sql.NamedArg {
+	return sql.Named("q", "%"+strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q)+"%")
+}
+
 func (a *app) listTx(w http.ResponseWriter, r *http.Request) {
 	from, to, err := monthRange(r)
 	if err != nil {
@@ -317,10 +324,8 @@ func (a *app) listTx(w http.ResponseWriter, r *http.Request) {
 	var rows *sql.Rows
 	uid := userID(r)
 	if q := strings.TrimSpace(r.URL.Query().Get("q")); q != "" { // search all months
-		like := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
-		rows, err = a.db.Query(`SELECT `+txCols+` FROM transactions WHERE `+txScope+` AND
-			(merchant LIKE @q ESCAPE '\' OR note LIKE @q ESCAPE '\' OR category LIKE @q ESCAPE '\' OR account LIKE @q ESCAPE '\')
-			ORDER BY occurred_at DESC, id DESC LIMIT 200`, sql.Named("q", like), sql.Named("uid", uid))
+		rows, err = a.db.Query(`SELECT `+txCols+` FROM transactions WHERE `+txScope+` AND `+txSearch+`
+			ORDER BY occurred_at DESC, id DESC LIMIT 200`, likeArg(q), sql.Named("uid", uid))
 	} else {
 		rows, err = a.db.Query(`SELECT `+txCols+` FROM transactions
 			WHERE `+txScope+` AND occurred_at >= @from AND occurred_at < @to ORDER BY occurred_at DESC, id DESC`,

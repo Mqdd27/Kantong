@@ -136,7 +136,7 @@
   {#if editing === r.id}
     <div class="chips" transition:reveal>
       {#each s.categories.filter((c) => c.type === r.type) as c}
-        <button class:current={c.name === r.category} onclick={() => setCategory(r, c.name)}>{c.name}</button>
+        <button aria-pressed={c.name === r.category} onclick={() => setCategory(r, c.name)}>{c.name}</button>
       {/each}
     </div>
   {/if}
@@ -169,7 +169,8 @@
     gap: 2px;
     min-width: 0;
   }
-  button {
+  /* chips (aria-pressed) take the global .chips look */
+  button:where(:not([aria-pressed])) {
     padding: 6px 12px;
     font-size: 14px;
     color: var(--out);
@@ -207,17 +208,7 @@
     color: inherit;
   }
   .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
     padding: 0 0 12px;
     border-bottom: 1px solid var(--line);
-  }
-  .chips button {
-    color: inherit;
-  }
-  .chips button.current {
-    font-weight: 600;
-    border-color: currentColor;
   }
 </style>

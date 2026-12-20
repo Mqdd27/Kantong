@@ -4,6 +4,7 @@
   --line: #e6e7ea;
   --text: #15171a;
   --muted: #646a73;
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23646a73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --accent: #1f6f5c;
   --on-accent: #ffffff;
   --in: #1b7f4b;
@@ -49,6 +50,7 @@
   --line: #2a2b30;
   --text: #ececea;
   --muted: #9ca1a9;
+  --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%239ca1a9' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --accent: #4fb89a;
   --on-accent: #0c1f1a;
   --in: #5cc98c;
@@ -102,6 +104,17 @@ select {
   background: var(--surface);
   color: var(--text);
   font-size: 16px; /* prevents iOS zoom on focus */
+}
+/* our own chevron, inside the padding: the native arrow sits on the border in Chrome/Samsung Internet */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 36px;
+  background-image: var(--chev);
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px;
+  text-overflow: ellipsis;
 }
 /* checkbox: a Field Edge box that fills Kantong Green when on, not the browser's blue */
 input[type='checkbox'] {
@@ -169,20 +182,79 @@ button {
   color: var(--text);
 }
 
-button.primary {
+button.primary,
+a.primary {
   background: var(--accent);
   color: var(--on-accent);
   border-color: var(--accent);
   font-weight: 600;
 }
 
-button:disabled {
+/* a link that looks and presses exactly like button.primary */
+a.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 10px 16px;
+  text-decoration: none;
+  transition:
+    scale var(--t-press) var(--ease-out),
+    background-color var(--t-state),
+    border-color var(--t-state),
+    color var(--t-state);
+}
+
+button:disabled,
+a.primary[aria-disabled='true'] {
   opacity: 0.5;
+}
+a.primary[aria-disabled='true'] {
+  pointer-events: none;
 }
 
 /* tap highlight is off, so presses need their own acknowledgment */
-button:active:not(:disabled) {
+button:active:not(:disabled),
+a.primary:active:not([aria-disabled='true']) {
   scale: 0.97;
+}
+
+/* pill chips: wrap by default, .scroll keeps them on one sideways-scrolling line */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chips button {
+  min-height: 40px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 14px;
+}
+.chips [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+  font-weight: 600;
+}
+.chips.scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  /* room for the focus ring (2px outline + 2px offset) so the scroller doesn't clip it */
+  padding: 4px;
+  margin: -4px;
+}
+.chips.scroll::-webkit-scrollbar {
+  display: none;
+}
+.chips.scroll button {
+  flex: none;
+  white-space: nowrap;
+  scroll-snap-align: start;
 }
 
 .sr-only {

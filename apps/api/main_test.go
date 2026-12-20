@@ -458,6 +458,118 @@ func TestExportXLSX(t *testing.T) {
 	t.Fatal("no sheet1")
 }
 
+func TestExportFilters(t *testing.T) {
+	srv := newTestServer(t)
+	for _, b := range []string{
+		`"occurred_at":"2026-12-03T12:00:00+07:00","amount":20000,"type":"out","category":"Makan","merchant":"Warteg BCA"`,
+		`"occurred_at":"2026-12-05T12:00:00+07:00","amount":30000,"type":"out","category":"Makan","merchant":"Sate"`,
+		`"occurred_at":"2026-12-06T12:00:00+07:00","amount":40000,"type":"out","category":"Belanja","merchant":"Toko BCA"`,
+		`"occurred_at":"2026-11-20T12:00:00+07:00","amount":50000,"type":"out","category":"Makan","merchant":"Bakso BCA"`,
+	} {
+		call(t, srv, "POST", "/api/transactions", `{`+b+`,"source":"manual"}`, nil)
+	}
+	for _, c := range []struct {
+		qs    string
+		count int64
+		out   int64
+		file  string
+	}{
+		{"?month=2026-12&category=Makan", 2, 50000, "kantong-2026-12-makan.xlsx"},
+		{"?month=2026-12", 3, 90000, "kantong-2026-12.xlsx"},
+		{"?q=bca&month=2026-12", 3, 110000, "kantong-cari-bca.xlsx"}, // search ignores the month
+		{"?q=bca&category=Makan", 2, 70000, "kantong-cari-bca-makan.xlsx"},
+		{"?month=2026-12&category=Gaji", 0, 0, "kantong-2026-12-gaji.xlsx"},
+		{"", 4, 140000, "kantong-semua-" + today() + ".xlsx"},
+		{"?from=2026-12-03&to=2026-12-05&category=Makan", 2, 50000, "kantong-2026-12-03_2026-12-05-makan.xlsx"}, // to is inclusive
+		{"?from=2026-12-01&to=2026-12-31&category=Makan&category=Belanja", 3, 90000, "kantong-2026-12-01_2026-12-31-makan+belanja.xlsx"},
+		{"?from=2026-12-04", 2, 70000, "kantong-2026-12-04_akhir.xlsx"},
+		{"?to=2026-11-30", 1, 50000, "kantong-awal_2026-11-30.xlsx"},
+		{"?q=bca&from=2026-12-01&to=2026-12-31", 2, 60000, "kantong-cari-bca-2026-12-01_2026-12-31.xlsx"},
+		{"?from=2026-12-01&to=2026-12-01", 0, 0, "kantong-2026-12-01_2026-12-01.xlsx"},
+		{"?from=2026-11-01&month=2026-12&category=Makan", 3, 100000, "kantong-2026-11-01_akhir-makan.xlsx"}, // from/to win over month
+		{"?category=Makan&category=Belanja&category=Gaji&category=Transport", 4, 140000, "kantong-semua-" + today() + "-4-kategori.xlsx"},
+	} {
+		var p struct {
+			Count       int64
+			Out         int64
+			First, File string
+		}
+		if code := call(t, srv, "GET", "/api/export"+c.qs, "", &p); code != 200 || p.Count != c.count || p.Out != c.out || p.File != c.file {
+			t.Errorf("%s: %d %+v", c.qs, code, p)
+		}
+	}
+	for _, qs := range []string{"?from=2026-12-05&to=2026-12-01", "?from=2026-12", "?to=kemarin", "?month=12-2026"} {
+		for _, path := range []string{"/api/export", "/api/export.xlsx"} {
+			if code := call(t, srv, "GET", path+qs, "", nil); code != 400 {
+				t.Errorf("%s%s: %d, want 400", path, qs, code)
+			}
+		}
+	}
+	// assets: October rows, so the December checks above and below are untouched
+	for _, b := range []string{
+		`"occurred_at":"2026-10-01T12:00:00+07:00","amount":10000,"type":"out","category":"Transport","account":"BCA"`,
+		`"occurred_at":"2026-10-02T12:00:00+07:00","amount":15000,"type":"out","category":"Transport","account":"Mandiri"`,
+		`"occurred_at":"2026-10-03T12:00:00+07:00","amount":100000,"type":"transfer","category":"Transfer","account":"Jago","to_account":"bca"`,
+		`"occurred_at":"2026-10-04T12:00:00+07:00","amount":500000,"type":"in","category":"Gaji","account":"GoPay"`,
+	} {
+		call(t, srv, "POST", "/api/transactions", `{`+b+`,"source":"manual"}`, nil)
+	}
+	all := "kantong-semua-" + today()
+	for _, c := range []struct {
+		qs    string
+		count int64
+		out   int64
+		file  string
+	}{
+		{"?account=BCA&account=Mandiri", 3, 25000, all + "-bca+mandiri.xlsx"}, // the transfer lands in bca
+		{"?account=bca&account=BCA&account=%20bca%20", 2, 10000, all + "-bca.xlsx"},
+		{"?account=Jago", 1, 0, all + "-jago.xlsx"}, // the same transfer, leaving Jago
+		{"?from=2026-10-01&to=2026-10-31&category=Transport&account=BCA", 1, 10000, "kantong-2026-10-01_2026-10-31-transport-bca.xlsx"},
+		{"?month=2026-10&category=Gaji&account=GoPay", 1, 0, "kantong-2026-10-gaji-gopay.xlsx"},
+		{"?month=2026-10&account=BCA&account=Mandiri&account=Jago&account=GoPay", 4, 25000, "kantong-2026-10-4-aset.xlsx"},
+		{"?month=2026-10&account=", 4, 25000, "kantong-2026-10.xlsx"}, // empty = every asset
+		{"?month=2026-10", 4, 25000, "kantong-2026-10.xlsx"},
+		{"?account=x%27%20OR%201%3D1%20--", 0, 0, all + "-x-or-1-1.xlsx"}, // a placeholder, not SQL
+		{"?q=sate&account=BCA", 0, 0, "kantong-cari-sate-bca.xlsx"},
+	} {
+		var p struct {
+			Count int64
+			Out   int64
+			File  string
+		}
+		if code := call(t, srv, "GET", "/api/export"+c.qs, "", &p); code != 200 || p.Count != c.count || p.Out != c.out || p.File != c.file {
+			t.Errorf("%s: %d %+v", c.qs, code, p)
+		}
+	}
+	var flow struct{ In, Out int64 }
+	if call(t, srv, "GET", "/api/export?month=2026-10", "", &flow); flow.In != 500000 || flow.Out != 25000 { // transfers are neither
+		t.Errorf("in/out for 2026-10: %+v", flow)
+	}
+	req, _ := http.NewRequest("GET", srv.URL+"/api/export.xlsx?from=2026-12-01&to=2026-12-31&category=Makan&category=Belanja", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if cd := res.Header.Get("Content-Disposition"); !strings.Contains(cd, "kantong-2026-12-01_2026-12-31-makan+belanja.xlsx") {
+		t.Errorf("disposition %q", cd)
+	}
+	z, _ := zip.NewReader(bytes.NewReader(body), int64(len(body)))
+	for _, f := range z.File {
+		if f.Name == "xl/worksheets/sheet1.xml" {
+			rc, _ := f.Open()
+			sheet, _ := io.ReadAll(rc)
+			if !bytes.Contains(sheet, []byte("Warteg BCA")) || !bytes.Contains(sheet, []byte("Sate")) || !bytes.Contains(sheet, []byte("Toko")) || bytes.Contains(sheet, []byte("Bakso")) {
+				t.Fatalf("sheet: %s", sheet)
+			}
+			return
+		}
+	}
+	t.Fatal("no sheet1")
+}
+
 func TestAssetFollowsTransactions(t *testing.T) {
 	srv := newTestServer(t)
 	var x Asset

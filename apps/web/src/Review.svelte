@@ -51,7 +51,7 @@
     {:else}
       <div class="chips">
         {#each s.categories.filter((c) => c.type === tx.type) as c}
-          <button class:current={c.name === tx.category} onclick={() => pick(tx, c.name)}>
+          <button aria-pressed={c.name === tx.category} onclick={() => pick(tx, c.name)}>
             {c.name}
           </button>
         {/each}
@@ -104,23 +104,6 @@
     scale: none;
   }
   .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
     margin-top: 12px;
-  }
-  .chips button {
-    border: 1px solid var(--line);
-    background: var(--bg);
-    color: var(--text);
-    border-radius: 999px;
-    padding: 6px 12px;
-    font-size: 13px;
-  }
-  .chips .current {
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-    color: var(--accent);
-    font-weight: 600;
   }
 </style>

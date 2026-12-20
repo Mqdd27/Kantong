@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -513,8 +514,135 @@ func (a *app) postDue(ctx context.Context) {
 
 // ---------- export ----------
 
+// exportFilter picks what the export writes. q searches the text columns (no 200 cap
+// here); from/to (YYYY-MM-DD, inclusive, WIB) bound the dates; category and account may repeat.
+// The older month=YYYY-MM still works when there is no q and no from/to; with none
+// of these everything is exported. file is the download name.
+func exportFilter(r *http.Request) (where string, args []any, file string, err error) {
+	v := r.URL.Query()
+	where, args, file = txScope, []any{sql.Named("uid", userID(r))}, "kantong"
+	q := strings.TrimSpace(v.Get("q"))
+	if q != "" {
+		where += ` AND ` + txSearch
+		args = append(args, likeArg(q))
+		file += "-cari-" + slug(q)
+	}
+	from, to := v.Get("from"), v.Get("to")
+	for _, d := range []string{from, to} {
+		if _, err := time.Parse(time.DateOnly, d); d != "" && err != nil {
+			return "", nil, "", errors.New("from and to must be YYYY-MM-DD")
+		}
+	}
+	switch {
+	case from != "" && to != "" && from > to:
+		return "", nil, "", errors.New("from is after to")
+	case from != "" || to != "":
+		if from != "" {
+			where += ` AND occurred_at >= @from`
+			args = append(args, sql.Named("from", from))
+		}
+		if to != "" { // occurred_at is RFC3339 in +07:00, so the next day's date is a strict upper bound
+			t, _ := time.Parse(time.DateOnly, to)
+			where += ` AND occurred_at < @to`
+			args = append(args, sql.Named("to", t.AddDate(0, 0, 1).Format(time.DateOnly)))
+		}
+		file += "-" + cmp.Or(from, "awal") + "_" + cmp.Or(to, "akhir")
+	case q == "" && v.Get("month") != "":
+		from, to, err := monthRange(r)
+		if err != nil {
+			return "", nil, "", err
+		}
+		where += ` AND occurred_at >= @from AND occurred_at < @to`
+		args = append(args, sql.Named("from", from), sql.Named("to", to))
+		file += "-" + from
+	case q == "":
+		file += "-semua-" + today()
+	}
+	var cats []string
+	for _, c := range v["category"] {
+		if c != "" && !slices.Contains(cats, c) {
+			cats = append(cats, c)
+		}
+	}
+	if len(cats) > 0 {
+		ph := make([]string, len(cats))
+		names := make([]string, len(cats))
+		for i, c := range cats {
+			ph[i] = fmt.Sprintf("@cat%d", i)
+			args = append(args, sql.Named(fmt.Sprintf("cat%d", i), c))
+			names[i] = slug(c)
+		}
+		where += ` AND category IN (` + strings.Join(ph, ", ") + `)`
+		if part := strings.Join(names, "+"); len(cats) <= 3 && len(part) <= 40 {
+			file += "-" + part
+		} else {
+			file += fmt.Sprintf("-%d-kategori", len(cats))
+		}
+	}
+	// account may repeat too; a transaction matches when it leaves or (as a transfer) lands in one of them
+	var accts []string
+	for _, a := range v["account"] {
+		if a = strings.ToLower(strings.TrimSpace(a)); a != "" && !slices.Contains(accts, a) {
+			accts = append(accts, a)
+		}
+	}
+	if len(accts) > 0 {
+		ph := make([]string, len(accts))
+		names := make([]string, len(accts))
+		for i, a := range accts {
+			ph[i] = fmt.Sprintf("@acct%d", i)
+			args = append(args, sql.Named(fmt.Sprintf("acct%d", i), a))
+			names[i] = slug(a)
+		}
+		in := ` IN (` + strings.Join(ph, ", ") + `)`
+		where += ` AND (lower(trim(account))` + in + ` OR lower(trim(to_account))` + in + `)`
+		if part := strings.Join(names, "+"); len(accts) <= 3 && len(part) <= 40 {
+			file += "-" + part
+		} else {
+			file += fmt.Sprintf("-%d-aset", len(accts))
+		}
+	}
+	return where, args, strings.TrimSuffix(file, "-") + ".xlsx", nil
+}
+
+// slug keeps ASCII letters and digits, lowercased (safe in a header); every other run becomes one "-"
+func slug(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(s), func(c rune) bool { return (c < 'a' || c > 'z') && (c < '0' || c > '9') }), "-")
+}
+
+// exportSummary previews what export.xlsx would write, for the export sheet
+func (a *app) exportSummary(w http.ResponseWriter, r *http.Request) {
+	where, args, file, err := exportFilter(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	var p struct {
+		Count int64  `json:"count"`
+		First string `json:"first"`
+		Last  string `json:"last"`
+		In    int64  `json:"in"`
+		Out   int64  `json:"out"`
+		File  string `json:"file"`
+	}
+	p.File = file
+	if err := a.db.QueryRow(`SELECT COUNT(*), COALESCE(MIN(occurred_at), ''), COALESCE(MAX(occurred_at), ''),
+		COALESCE(SUM(CASE WHEN type = 'in' THEN amount END), 0), COALESCE(SUM(CASE WHEN type = 'out' THEN amount END), 0)
+		FROM transactions WHERE `+where, args...).
+		Scan(&p.Count, &p.First, &p.Last, &p.In, &p.Out); err != nil {
+		a.fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
 func (a *app) exportXLSX(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.db.Query(`SELECT `+txCols+` FROM transactions WHERE `+txScope+` ORDER BY occurred_at, id`, sql.Named("uid", userID(r)))
+	where, args, file, err := exportFilter(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	rows, err := a.db.Query(`SELECT `+txCols+` FROM transactions WHERE `+where+` ORDER BY occurred_at, id`, args...)
 	if err != nil {
 		a.fail(w, err)
 		return
@@ -538,7 +666,7 @@ func (a *app) exportXLSX(w http.ResponseWriter, r *http.Request) {
 		out = append(out, []any{when, t.Type, t.Category, t.Merchant, t.Account, t.Amount, t.Currency, orig, t.Note, t.Source})
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-	w.Header().Set("Content-Disposition", `attachment; filename="kantong-`+today()+`.xlsx"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
 	if err := writeXLSX(w, []string{"Tanggal", "Tipe", "Kategori", "Merchant", "Akun", "Jumlah (IDR)", "Mata uang", "Jumlah asli", "Catatan", "Sumber"}, out); err != nil {
 		slog.Error("export", "err", err)
 	}
