@@ -1,6 +1,6 @@
 <script>
   import { onMount, untrack } from 'svelte'
-  import { shut, cancel } from './lib/motion.js'
+  import { shut, cancel, tick } from './lib/motion.js'
   import { api } from './lib/api.js'
   import { s, fmtIDR, fmtNum, notify, TZ, loadAssets } from './lib/store.svelte.js'
 
@@ -32,10 +32,15 @@
     return '?' + p
   })
   let info = $state(null) // { count, first, last, out, file } from GET /api/export
+  let busy = $state(false) // the last result stays on screen (dimmed) while the next one loads, so nothing jumps
   $effect(() => {
     const qs = query
-    info = null
-    if (!bad) api('/export' + qs).then((r) => qs === query && (info = r)).catch(() => {})
+    if (bad) return
+    busy = true
+    api('/export' + qs)
+      .then((r) => qs === query && (info = r))
+      .catch(() => {})
+      .finally(() => qs === query && (busy = false))
   })
   onMount(() => {
     dialog.showModal()
@@ -58,24 +63,26 @@
       <button type="button" aria-pressed={all} onclick={() => (all = true)}>Semua transaksi</button>
     </div>
 
-    {#if !all}
+    <div class="filters" inert={all}>
       <fieldset>
         <legend>Tanggal</legend>
         <div class="two">
           <label>Dari <input type="date" bind:value={from} max={to || undefined} aria-invalid={bad} /></label>
           <label>Sampai <input type="date" bind:value={to} min={from || undefined} aria-invalid={bad} /></label>
         </div>
-        {#if bad}
-          <p class="err" role="alert">Tanggal "Dari" harus sebelum atau sama dengan "Sampai".</p>
-        {:else if from || to}
-          <button type="button" class="link" onclick={() => (from = to = '')}>Semua tanggal</button>
-        {:else}
-          <p class="muted">Semua tanggal</p>
-        {/if}
+        <div class="note">
+          {#if bad}
+            <p class="err" role="alert">"Dari" harus sebelum atau sama dengan "Sampai".</p>
+          {:else if from || to}
+            <button type="button" class="link" onclick={() => (from = to = '')}>Semua tanggal</button>
+          {:else}
+            <p class="muted">Semua tanggal</p>
+          {/if}
+        </div>
       </fieldset>
 
       <fieldset>
-        <legend>Kategori{cats.length ? ` · ${cats.length} dipilih` : ''}</legend>
+        <legend>Kategori <span class="n">{cats.length ? `· ${cats.length} dipilih` : ''}</span></legend>
         <div class="chips">
           <button type="button" aria-pressed={!cats.length} onclick={() => (cats = [])}>Semua</button>
           {#each chips as name}
@@ -86,7 +93,7 @@
 
       {#if assets.length}
         <fieldset>
-          <legend>Aset{accts.length ? ` · ${accts.length} dipilih` : ''}</legend>
+          <legend>Aset <span class="n">{accts.length ? `· ${accts.length} dipilih` : ''}</span></legend>
           <div class="chips">
             <button type="button" aria-pressed={!accts.length} onclick={() => (accts = [])}>Semua aset</button>
             {#each assets as name}
@@ -95,27 +102,28 @@
           </div>
         </fieldset>
       {/if}
-    {/if}
+    </div>
 
-    {#if bad}
-      <p class="muted">Perbaiki tanggal untuk melihat isi file.</p>
-    {:else if !info}
-      <p class="muted">Menghitung…</p>
-    {:else if info.count}
-      <section>
-        <h3>Isi file</h3>
-        <p class="count">{fmtNum.format(info.count)} transaksi</p>
+    <!-- fixed height: switching filters changes the numbers here, never the sheet's size -->
+    <section class="sum" class:busy={busy || bad} aria-live="polite">
+      <h3>Isi file</h3>
+      {#if bad}
+        <p class="count">–</p>
+        <p class="muted">Perbaiki tanggal untuk melihat isi file.</p>
+      {:else if !info}
+        <p class="count">…</p>
+        <p class="muted">Menghitung…</p>
+      {:else if info.count}
+        {#key info.count}<p class="count tk" in:tick>{fmtNum.format(info.count)} transaksi</p>{/key}
         <p class="muted">
           {range(info.first, info.last)} · {all ? 'semua bulan dan kategori' : `Keluar ${fmtIDR.format(info.out)}`}
         </p>
         <p class="file">{info.file}</p>
-      </section>
-    {:else}
-      <section>
+      {:else}
         <p class="count">Tidak ada transaksi yang cocok</p>
         <p class="muted">Ubah tanggal, kategori atau aset, atau pilih Semua transaksi.</p>
-      </section>
-    {/if}
+      {/if}
+    </section>
 
     <div class="actions">
       <button type="button" onclick={() => shut(dialog)}>Batal</button>
@@ -129,6 +137,30 @@
 </dialog>
 
 <style>
+  .filters {
+    display: grid;
+    gap: inherit;
+    transition: opacity var(--t-state);
+  }
+  .filters[inert] {
+    opacity: 0.4;
+  }
+  /* one line, always there: the error, the reset link and "Semua tanggal" take turns in it */
+  .note {
+    min-height: 20px;
+    display: grid;
+    align-items: center;
+  }
+  legend .n {
+    font-weight: 400;
+  }
+  .sum {
+    min-height: 96px;
+    transition: opacity var(--t-state);
+  }
+  .sum.busy {
+    opacity: 0.55;
+  }
   fieldset {
     display: grid;
     gap: 8px;
