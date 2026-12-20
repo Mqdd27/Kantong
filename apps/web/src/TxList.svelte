@@ -74,7 +74,7 @@
 </PageHead>
 
 {#if exporting}
-  <ExportSheet month={s.month} category={active} q={found ? q.trim() : ''} onclose={() => (exporting = false)} />
+  <ExportSheet month={s.month} category={active} q={found ? q.trim() : ''} {chips} onclose={() => (exporting = false)} />
 {/if}
 
 <ViewToggle active="tx" />

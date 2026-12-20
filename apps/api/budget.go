@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -513,17 +514,40 @@ func (a *app) postDue(ctx context.Context) {
 
 // ---------- export ----------
 
-// exportFilter mirrors the Transaksi list: q searches every month (no 200 cap here),
-// otherwise month picks one month; category narrows either. Neither q nor month
-// exports everything. file is the download name.
+// exportFilter picks what the export writes. q searches the text columns (no 200 cap
+// here); from/to (YYYY-MM-DD, inclusive, WIB) bound the dates; category may repeat.
+// The older month=YYYY-MM still works when there is no q and no from/to; with none
+// of these everything is exported. file is the download name.
 func exportFilter(r *http.Request) (where string, args []any, file string, err error) {
 	v := r.URL.Query()
 	where, args, file = txScope, []any{sql.Named("uid", userID(r))}, "kantong"
-	if q := strings.TrimSpace(v.Get("q")); q != "" {
+	q := strings.TrimSpace(v.Get("q"))
+	if q != "" {
 		where += ` AND ` + txSearch
 		args = append(args, likeArg(q))
 		file += "-cari-" + slug(q)
-	} else if v.Get("month") != "" {
+	}
+	from, to := v.Get("from"), v.Get("to")
+	for _, d := range []string{from, to} {
+		if _, err := time.Parse(time.DateOnly, d); d != "" && err != nil {
+			return "", nil, "", errors.New("from and to must be YYYY-MM-DD")
+		}
+	}
+	switch {
+	case from != "" && to != "" && from > to:
+		return "", nil, "", errors.New("from is after to")
+	case from != "" || to != "":
+		if from != "" {
+			where += ` AND occurred_at >= @from`
+			args = append(args, sql.Named("from", from))
+		}
+		if to != "" { // occurred_at is RFC3339 in +07:00, so the next day's date is a strict upper bound
+			t, _ := time.Parse(time.DateOnly, to)
+			where += ` AND occurred_at < @to`
+			args = append(args, sql.Named("to", t.AddDate(0, 0, 1).Format(time.DateOnly)))
+		}
+		file += "-" + cmp.Or(from, "awal") + "_" + cmp.Or(to, "akhir")
+	case q == "" && v.Get("month") != "":
 		from, to, err := monthRange(r)
 		if err != nil {
 			return "", nil, "", err
@@ -531,13 +555,29 @@ func exportFilter(r *http.Request) (where string, args []any, file string, err e
 		where += ` AND occurred_at >= @from AND occurred_at < @to`
 		args = append(args, sql.Named("from", from), sql.Named("to", to))
 		file += "-" + from
-	} else {
+	case q == "":
 		file += "-semua-" + today()
 	}
-	if c := v.Get("category"); c != "" {
-		where += ` AND category = @cat`
-		args = append(args, sql.Named("cat", c))
-		file += "-" + slug(c)
+	var cats []string
+	for _, c := range v["category"] {
+		if c != "" && !slices.Contains(cats, c) {
+			cats = append(cats, c)
+		}
+	}
+	if len(cats) > 0 {
+		ph := make([]string, len(cats))
+		names := make([]string, len(cats))
+		for i, c := range cats {
+			ph[i] = fmt.Sprintf("@cat%d", i)
+			args = append(args, sql.Named(fmt.Sprintf("cat%d", i), c))
+			names[i] = slug(c)
+		}
+		where += ` AND category IN (` + strings.Join(ph, ", ") + `)`
+		if part := strings.Join(names, "+"); len(cats) <= 3 && len(part) <= 40 {
+			file += "-" + part
+		} else {
+			file += fmt.Sprintf("-%d-kategori", len(cats))
+		}
 	}
 	return where, args, strings.TrimSuffix(file, "-") + ".xlsx", nil
 }

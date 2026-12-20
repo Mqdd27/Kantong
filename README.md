@@ -27,7 +27,7 @@ Satu binary Go (API + SQLite + SSE + PWA Svelte yang di-embed), image Docker ±2
 
 ## Fitur
 
-- **Transaksi**: masuk / keluar / transfer dengan kategori. Bisa dicari di semua bulan, dikelompokkan per hari dengan total harian, dan di-export ke Excel (.xlsx) lewat ikon unduh di header halaman Transaksi: sesuai filter yang aktif (bulan, kategori, pencarian) atau semua transaksi.
+- **Transaksi**: masuk / keluar / transfer dengan kategori. Bisa dicari di semua bulan, dikelompokkan per hari dengan total harian, dan di-export ke Excel (.xlsx) lewat ikon unduh di header halaman Transaksi: pilih rentang tanggal, satu atau beberapa kategori, dan pencarian (awalnya mengikuti filter halaman), atau semua transaksi.
 - **Multi-currency**: transaksi dalam USD/SGD/JPY/... disimpan nominal aslinya, lalu dikonversi ke IDR pakai kurs pada hari itu ([frankfurter.dev](https://frankfurter.dev), data ECB).
 - **Budget bulanan**: total dan per kategori, berlaku terus ke bulan berikutnya sampai diubah. Ada sisa bisa dibelanjakan (dikurangi tagihan yang akan datang), jatah per hari, dan penanda posisi bulan.
 - **Transaksi berulang**: gaji, langganan, cicilan, parkir kantor. Mingguan dengan pilihan hari (mis. Sen–Jum), bulanan dengan pilihan bulan, atau tahunan. Bisa dicatat otomatis atau manual (Catat / Lewati). Jenis Transfer (dari akun → ke akun) untuk cicilan atau setoran rutin ke akun sendiri, jadi saldo kedua akun ikut berubah.
@@ -145,8 +145,8 @@ Semua endpoint `/api/*` butuh `Authorization: Bearer $API_TOKEN` (bertindak seba
 | `GET/POST/PATCH/DELETE /api/assets`, `GET /api/assets/history`, `GET /api/assets/{id}/activity` | Aset, total kekayaan, riwayat harian, transaksi & order per aset. Utang (`kind` `credit_card`/`paylater`/`loan`) pakai `balance` negatif; `due_day` (1–31) menambah `due_date` dan `overdue` di respons |
 | `POST /api/orders`, `PATCH /api/orders/{order_ref}` | Order investasi pending → success/failed |
 | `GET /api/fx?currency=USD` | Konversi Kurs ke IDR. Koin + `&at=RFC3339` (mis. `currency=BTC`) = harga Indodax pada saat itu (candle 15 menit) |
-| `GET /api/export?month=&category=&q=` | Ringkasan ekspor: jumlah, rentang tanggal, total keluar, nama file |
-| `GET /api/export.xlsx?month=&category=&q=` | Export transaksi ke Excel; `q` mencari di semua bulan tanpa batas 200, tanpa `month`/`q` = semua transaksi |
+| `GET /api/export?from=&to=&category=&q=` | Ringkasan ekspor: jumlah, rentang tanggal, total keluar, nama file |
+| `GET /api/export.xlsx?from=&to=&category=&q=` | Export transaksi ke Excel. `from`/`to` = `YYYY-MM-DD` (WIB, inklusif; `from` setelah `to` = 400), `category` boleh berulang (`?category=Makan&category=Transport`), `q` mencari tanpa batas 200. `month=YYYY-MM` lama tetap jalan kalau tanpa `from`/`to`/`q`; tanpa filter = semua transaksi |
 | `GET /api/events` | Stream SSE |
 | `POST /api/logout` | Keluar dari perangkat ini: sesinya dihapus dan cookie dibersihkan (204). Tanpa auth, aman dipanggil berulang |
 | `GET /api/me` | Akun yang login: `username`, `telegram` (`connected`, `chat_id`, `from_env`, `own_bot`, `server_bot`). Token bot tidak pernah dikirim balik |

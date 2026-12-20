@@ -480,6 +480,14 @@ func TestExportFilters(t *testing.T) {
 		{"?q=bca&category=Makan", 2, 70000, "kantong-cari-bca-makan.xlsx"},
 		{"?month=2026-12&category=Gaji", 0, 0, "kantong-2026-12-gaji.xlsx"},
 		{"", 4, 140000, "kantong-semua-" + today() + ".xlsx"},
+		{"?from=2026-12-03&to=2026-12-05&category=Makan", 2, 50000, "kantong-2026-12-03_2026-12-05-makan.xlsx"}, // to is inclusive
+		{"?from=2026-12-01&to=2026-12-31&category=Makan&category=Belanja", 3, 90000, "kantong-2026-12-01_2026-12-31-makan+belanja.xlsx"},
+		{"?from=2026-12-04", 2, 70000, "kantong-2026-12-04_akhir.xlsx"},
+		{"?to=2026-11-30", 1, 50000, "kantong-awal_2026-11-30.xlsx"},
+		{"?q=bca&from=2026-12-01&to=2026-12-31", 2, 60000, "kantong-cari-bca-2026-12-01_2026-12-31.xlsx"},
+		{"?from=2026-12-01&to=2026-12-01", 0, 0, "kantong-2026-12-01_2026-12-01.xlsx"},
+		{"?from=2026-11-01&month=2026-12&category=Makan", 3, 100000, "kantong-2026-11-01_akhir-makan.xlsx"}, // from/to win over month
+		{"?category=Makan&category=Belanja&category=Gaji&category=Transport", 4, 140000, "kantong-semua-" + today() + "-4-kategori.xlsx"},
 	} {
 		var p struct {
 			Count       int64
@@ -490,7 +498,14 @@ func TestExportFilters(t *testing.T) {
 			t.Errorf("%s: %d %+v", c.qs, code, p)
 		}
 	}
-	req, _ := http.NewRequest("GET", srv.URL+"/api/export.xlsx?month=2026-12&category=Makan", nil)
+	for _, qs := range []string{"?from=2026-12-05&to=2026-12-01", "?from=2026-12", "?to=kemarin", "?month=12-2026"} {
+		for _, path := range []string{"/api/export", "/api/export.xlsx"} {
+			if code := call(t, srv, "GET", path+qs, "", nil); code != 400 {
+				t.Errorf("%s%s: %d, want 400", path, qs, code)
+			}
+		}
+	}
+	req, _ := http.NewRequest("GET", srv.URL+"/api/export.xlsx?from=2026-12-01&to=2026-12-31&category=Makan&category=Belanja", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -498,7 +513,7 @@ func TestExportFilters(t *testing.T) {
 	}
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
-	if cd := res.Header.Get("Content-Disposition"); !strings.Contains(cd, "kantong-2026-12-makan.xlsx") {
+	if cd := res.Header.Get("Content-Disposition"); !strings.Contains(cd, "kantong-2026-12-01_2026-12-31-makan+belanja.xlsx") {
 		t.Errorf("disposition %q", cd)
 	}
 	z, _ := zip.NewReader(bytes.NewReader(body), int64(len(body)))
@@ -506,7 +521,7 @@ func TestExportFilters(t *testing.T) {
 		if f.Name == "xl/worksheets/sheet1.xml" {
 			rc, _ := f.Open()
 			sheet, _ := io.ReadAll(rc)
-			if !bytes.Contains(sheet, []byte("Warteg BCA")) || !bytes.Contains(sheet, []byte("Sate")) || bytes.Contains(sheet, []byte("Toko")) || bytes.Contains(sheet, []byte("Bakso")) {
+			if !bytes.Contains(sheet, []byte("Warteg BCA")) || !bytes.Contains(sheet, []byte("Sate")) || !bytes.Contains(sheet, []byte("Toko")) || bytes.Contains(sheet, []byte("Bakso")) {
 				t.Fatalf("sheet: %s", sheet)
 			}
 			return

@@ -74,14 +74,22 @@ export async function api(path, { method = 'GET', body } = {}) {
     const q = decodeURIComponent(query.slice(2)).toLowerCase()
     return allTx().filter((t) => [t.merchant, t.note, t.category, t.account].some((v) => v.toLowerCase().includes(q))).sort(byNewest).slice(0, 200)
   }
-  if (route === '/export') { // preview for the export sheet; the demo has no file to download
+  if (route === '/export') { // preview for the export sheet (same rules as the server); the demo has no file to download
     const p = new URLSearchParams(query)
-    const q = (p.get('q') || '').toLowerCase()
-    const m = p.get('month')
-    const c = p.get('category')
-    const list = allTx().filter((t) => (q ? [t.merchant, t.note, t.category, t.account].some((v) => v.toLowerCase().includes(q)) : !m || t.occurred_at.startsWith(m)) && (!c || t.category === c)).sort(byNewest)
+    const q = (p.get('q') || '').trim().toLowerCase()
+    const from = p.get('from') || ''
+    const to = p.get('to') || ''
+    const m = !q && !from && !to && p.get('month')
+    const cats = [...new Set(p.getAll('category').filter(Boolean))]
+    if (from && to && from > to) throw new Error('from is after to')
+    const day = (t) => t.occurred_at.slice(0, 10)
+    const list = allTx().filter((t) => (!q || [t.merchant, t.note, t.category, t.account].some((v) => v.toLowerCase().includes(q))) &&
+      (!from || day(t) >= from) && (!to || day(t) <= to) && (!m || t.occurred_at.startsWith(m)) && (!cats.length || cats.includes(t.category))).sort(byNewest)
     const slug = (v) => v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-    const file = 'kantong' + (q ? '-cari-' + slug(q) : m ? '-' + m : '-semua-' + new Date().toISOString().slice(0, 10)) + (c ? '-' + slug(c) : '') + '.xlsx'
+    const names = cats.map(slug).join('+')
+    const file = 'kantong' + (q ? '-cari-' + slug(q) : '') +
+      (from || to ? `-${from || 'awal'}_${to || 'akhir'}` : m ? '-' + m : q ? '' : '-semua-' + new Date().toISOString().slice(0, 10)) +
+      (!cats.length ? '' : cats.length <= 3 && names.length <= 40 ? '-' + names : `-${cats.length}-kategori`) + '.xlsx'
     return { count: list.length, first: list.at(-1)?.occurred_at ?? '', last: list[0]?.occurred_at ?? '', out: list.reduce((n, t) => n + (t.type === 'out' ? t.amount : 0), 0), file }
   }
   if (route === '/transactions' && method === 'POST') {
