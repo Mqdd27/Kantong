@@ -663,7 +663,11 @@ func (a *app) exportXLSX(w http.ResponseWriter, r *http.Request) {
 		if tm, err := time.Parse(time.RFC3339, t.OccurredAt); err == nil {
 			when = tm.In(wib).Format("2006-01-02 15:04")
 		}
-		out = append(out, []any{when, t.Type, t.Category, t.Merchant, t.Account, t.Amount, t.Currency, orig, t.Note, t.Source})
+		src := t.Source
+		if t.SourceRef != nil && strings.HasPrefix(*t.SourceRef, "recurring:") {
+			src += " recurring" // posted by postRecurring
+		}
+		out = append(out, []any{when, t.Type, t.Category, t.Merchant, t.Account, t.Amount, t.Currency, orig, t.Note, src})
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)

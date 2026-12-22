@@ -433,6 +433,7 @@ func TestGoldGrams(t *testing.T) {
 func TestExportXLSX(t *testing.T) {
 	srv := newTestServer(t)
 	call(t, srv, "POST", "/api/transactions", `{"occurred_at":"2026-11-07T12:30:00+07:00","amount":25000,"type":"out","category":"Jajan","merchant":"=Indo<maret>&","source":"manual"}`, nil)
+	call(t, srv, "POST", "/api/transactions", `{"occurred_at":"2026-11-08T07:00:00+07:00","amount":5000,"type":"out","category":"Transport","merchant":"Parkir","source":"manual","source_ref":"recurring:1:2026-11-08"}`, nil)
 	req, _ := http.NewRequest("GET", srv.URL+"/api/export.xlsx", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	res, err := http.DefaultClient.Do(req)
@@ -449,7 +450,7 @@ func TestExportXLSX(t *testing.T) {
 		if f.Name == "xl/worksheets/sheet1.xml" {
 			rc, _ := f.Open()
 			sheet, _ := io.ReadAll(rc)
-			if !bytes.Contains(sheet, []byte("=Indo&lt;maret&gt;&amp;")) || !bytes.Contains(sheet, []byte("<v>25000</v>")) || !bytes.Contains(sheet, []byte("2026-11-07 12:30")) {
+			if !bytes.Contains(sheet, []byte("=Indo&lt;maret&gt;&amp;")) || !bytes.Contains(sheet, []byte("<v>25000</v>")) || !bytes.Contains(sheet, []byte("2026-11-07 12:30")) || !bytes.Contains(sheet, []byte("manual recurring")) {
 				t.Fatalf("sheet: %s", sheet)
 			}
 			return
